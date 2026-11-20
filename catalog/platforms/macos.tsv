@@ -76,6 +76,7 @@ productivity.pia	brew	payload	brew-cask	private-internet-access
 productivity.syncthing	brew	payload	brew-cask	syncthing-app
 productivity.tailscale	brew	payload	brew-formula	tailscale
 productivity.tailscale	brew	payload	brew-cask	tailscale-app
+creative.blender	brew	payload	brew-cask	blender
 creative.capcut	brew	payload	brew-cask	capcut
 creative.gimp	brew	payload	brew-cask	gimp
 creative.qbittorrent	brew	payload	brew-cask	qbittorrent

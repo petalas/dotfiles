@@ -63,6 +63,7 @@ macos	productivity.pia	brew-cask	private-internet-access
 macos	productivity.syncthing	brew-cask	syncthing-app
 macos	productivity.tailscale	brew-formula	tailscale
 macos	productivity.tailscale	brew-cask	tailscale-app
+macos	creative.blender	brew-cask	blender
 macos	creative.capcut	brew-cask	capcut
 macos	creative.gimp	brew-cask	gimp
 macos	creative.qbittorrent	brew-cask	qbittorrent
@@ -200,6 +201,7 @@ debian	languages.gradle	apt-package	gradle
 debian	languages.kotlin	apt-package	kotlin
 debian	languages.elixir	apt-package	elixir
 debian	languages.luarocks	apt-package	luarocks
+debian	creative.blender	apt-package	blender
 debian	creative.gimp	apt-package	gimp
 debian	creative.qbittorrent	apt-package	qbittorrent
 debian	creative.vlc	apt-package	vlc

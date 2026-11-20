@@ -65,6 +65,7 @@ languages.kotlin	direct	payload	installer	kotlin
 languages.maven	direct	payload	installer	maven
 languages.elixir	apt	payload	apt-package	elixir
 languages.luarocks	apt	payload	apt-package	luarocks
+creative.blender	apt	payload	apt-package	blender
 creative.gimp	apt	payload	apt-package	gimp
 creative.qbittorrent	apt	payload	apt-package	qbittorrent
 creative.vlc	apt	payload	apt-package	vlc

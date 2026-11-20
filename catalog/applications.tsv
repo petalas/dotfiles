@@ -87,6 +87,7 @@ media.imagemagick	media-tooling	ImageMagick	on
 media.info	media-tooling	MediaInfo	on
 media.poppler	media-tooling	Poppler	on
 media.yt-dlp	media-tooling	yt-dlp	on
+creative.blender	creative	Blender	on
 creative.capcut	creative	CapCut	on
 creative.gimp	creative	Gimp	on
 creative.qbittorrent	creative	qBittorrent	on
