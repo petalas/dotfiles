@@ -200,6 +200,55 @@ DOTFILES_CATALOG_DIR="$package_catalog" DOTFILES_INSTALL_PLAN_TRUSTED_TEST_PLAN=
 grep -Fxq 'npm install --global @example/present @example/missing' "$package_log"
 grep -Fxq 'cargo install --locked current-tool outdated-tool' "$package_log"
 
+# A repeat macOS run reuses exact Brew registrations. A same-name formula in
+# another tap does not satisfy the plan, and a repaired entry is inventoried on
+# the next run.
+brew_catalog="$fixture/brew-catalog"
+mkdir -p "$brew_catalog/platforms"
+cp "$package_catalog/steps.tsv" "$package_catalog/groups.tsv" "$brew_catalog/"
+: >"$brew_catalog/removals.tsv"
+printf '%s\n' $'development.present\tdevelopment\tPresent\ton' \
+    $'development.missing\tdevelopment\tMissing\ton' >"$brew_catalog/applications.tsv"
+printf '%s\n' $'development.present\tbrew\tpayload\tbrew-formula\tpresent' \
+    $'development.missing\tbrew\tpayload\tbrew-formula\tvendor/tap/missing\ttrusted=true' \
+    >"$brew_catalog/platforms/macos.tsv"
+cat >"$fixture/brew-plan" <<'EOF'
+format	1
+os	macos
+step	dependencies	on	10	Install dependencies
+app	development.present	on	optional	development	Present
+app	development.missing	on	optional	development	Missing
+action	development.present	brew-formula	present
+action	development.missing	brew-formula	vendor/tap/missing	trusted=true
+EOF
+cat >"$package_bin/brew" <<'EOF'
+#!/usr/bin/env bash
+printf 'brew %s\n' "$*" >>"$PACKAGE_BATCH_LOG"
+case "$*" in
+    'list --formula --full-name') cat "$PACKAGE_BREW_REGISTRATIONS" ;;
+    'list --cask --full-name'|tap|update) : ;;
+    'bundle --no-upgrade --file='*)
+        cat "${3#--file=}" >>"$PACKAGE_BATCH_LOG"
+        printf '%s\n' vendor/tap/missing >>"$PACKAGE_BREW_REGISTRATIONS"
+        ;;
+    *) exit 2 ;;
+esac
+EOF
+chmod +x "$package_bin/brew"
+printf '%s\n' present other/tap/missing >"$fixture/brew-registrations"
+: >"$package_log"
+for attempt in 1 2; do
+    PATH="$package_bin:/usr/bin:/bin" PACKAGE_BATCH_LOG="$package_log" \
+        PACKAGE_BREW_REGISTRATIONS="$fixture/brew-registrations" XDG_STATE_HOME="$fixture/brew-state" \
+        DOTFILES_CATALOG_DIR="$brew_catalog" DOTFILES_INSTALL_PLAN_TRUSTED_TEST_PLAN=1 \
+        "$repo_dir/lib/install-plan" apply --operation reconcile --plan "$fixture/brew-plan" \
+        >"$fixture/brew-apply-$attempt.out" 2>"$fixture/brew-apply-$attempt.err"
+done
+[[ $(grep -c '^brew bundle ' "$package_log") == 1 ]]
+[[ $(grep -c '^brew update$' "$package_log") == 1 ]]
+grep -Fxq 'brew "vendor/tap/missing", trusted: true' "$package_log"
+if grep -Fxq 'brew "present"' "$package_log"; then exit 1; fi
+
 # A successful direct installer may claim custody when it demonstrably changes
 # a pre-existing command. A no-op over an unreceipted command still may not.
 mkdir -p "$fixture/receipt-bin"

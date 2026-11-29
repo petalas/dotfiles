@@ -5,13 +5,17 @@
 setopt pipe_fail
 
 DOTFILES_ROOT=${DOTFILES_DIR:-$HOME/git/dotfiles}
-typeset -a failures
+typeset -a failures phase_timings
 
 # Restart from the newly pulled script so an update never continues through a
 # file that Git may have replaced while Zsh was still reading it.
 if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --after-dotfiles-pull ]]; }; then
   print -u2 "usage: update-dotfiles"
   exit 2
+fi
+if [[ $OSTYPE == darwin* ]]; then
+  if ! source "$DOTFILES_ROOT/lib/machine-run-lock.sh"; then exit 1; fi
+  dotfiles_lock_machine_run || exit $?
 fi
 # Keep the terminal on descriptor 3 for result lines, then send all tool
 # output to the private log. Without a log, tool output stays on the terminal.
@@ -22,7 +26,9 @@ start_update_log() {
   previous_umask=$(umask)
   umask 077
   export DOTFILES_UPDATE_LOG_ACTIVE=1
-  if mkdir -p "$state_dir" && chmod 700 "$state_dir" && : >"$candidate" && chmod 600 "$candidate"; then
+  if mkdir -p "$state_dir" && chmod 700 "$state_dir" &&
+     { [[ ! -f $candidate ]] || mv -f -- "$candidate" "$state_dir/previous-update.log"; } &&
+     : >"$candidate" && chmod 600 "$candidate"; then
     umask "$previous_umask"
     export DOTFILES_UPDATE_LOG=$candidate DOTFILES_UPDATE_TERMINAL_FD=3
     update_log=$candidate
@@ -61,6 +67,8 @@ abort() {
 }
 
 source "$DOTFILES_ROOT/lib/update-report.sh" || exit 1
+trap 'update_report_clear; say red "Update interrupted."; show_log_path; exit 130' INT
+trap 'update_report_clear; say red "Update terminated."; show_log_path; exit 143' TERM
 
 # Print changed or untracked files that this run would execute. The updater runs
 # the checkout's scripts, catalog, and installers, so those must be committed.
@@ -108,9 +116,12 @@ run_reported() {
   shift
   print
   print -r -- ":: $label"
-  local result
+  local result started=$SECONDS elapsed
   "$@"
   result=$?
+  elapsed=$((SECONDS - started))
+  phase_timings+=("$elapsed"$'\t'"$label")
+  printf ':: Finished %s in %ss (exit %s)\n' "$label" "$elapsed" "$result"
   if (( result != 0 )); then
     print -r -- "failed: $label" >&2
     failures+=("$label")
@@ -299,6 +310,20 @@ else
   record_missing "managed dotfiles" "$linker"
 fi
 
+brew_refresh_attempted=0
+brew_metadata_ready=0
+refresh_homebrew_before_reconciliation() {
+  if brew update; then
+    brew_metadata_ready=1
+  else
+    print -u2 'Homebrew metadata refresh failed. Retrying before upgrades.'
+  fi
+}
+if [[ $OSTYPE == darwin* ]] && (( $+commands[brew] )); then
+  brew_refresh_attempted=1
+  run_step "Homebrew metadata" refresh_homebrew_before_reconciliation
+fi
+
 plan_engine=$DOTFILES_ROOT/lib/install-plan
 resolved_plan=$(mktemp "${TMPDIR:-/tmp}/dotfiles-update-plan.XXXXXX")
 export DOTFILES_UPDATE_FAILURES_FILE
@@ -307,8 +332,12 @@ trap 'rm -f -- "$resolved_plan" "$DOTFILES_UPDATE_FAILURES_FILE"' EXIT
 if [[ -x $plan_engine ]]; then
   if run_step "resolve installation plan" \
     "$plan_engine" prepare --mode defaults --os "$(source "$DOTFILES_ROOT/lib/platform.sh" && dotfiles_os)" --output "$resolved_plan"; then
-    run_step "selected reconciliation" \
-      "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
+    if (( brew_refresh_attempted )); then
+      DOTFILES_UPD_OWNS_BREW_REFRESH=1 HOMEBREW_NO_AUTO_UPDATE=1 \
+        run_step "selected reconciliation" "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
+    else
+      run_step "selected reconciliation" "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
+    fi
   fi
 else
   record_missing "installation plan engine" "$plan_engine"
@@ -331,8 +360,10 @@ elif [[ $OSTYPE == darwin* ]] && (( $+commands[brew] )); then
   brew_helpers=$DOTFILES_ROOT/lib/homebrew.sh
   if [[ -r $brew_helpers ]]; then
     source "$brew_helpers"
-    run_step "Homebrew metadata" brew update
-    run_reported "Homebrew upgrades" homebrew_upgrade_individually
+    if (( ! brew_metadata_ready )); then
+      run_step "Homebrew metadata before upgrades" brew update
+    fi
+    HOMEBREW_NO_AUTO_UPDATE=1 run_reported "Homebrew upgrades" homebrew_upgrade_individually
   else
     record_missing "Homebrew helpers" "$brew_helpers"
   fi
@@ -385,6 +416,11 @@ else
 fi
 
 print
+if (( ${#phase_timings[@]} )); then
+  slowest=$(printf '%s\n' "${phase_timings[@]}" | LC_ALL=C sort -rn | awk -F '\t' '
+    NR <= 3 && $1 > 0 { printf "%s%s (%ss)", sep, $2, $1; sep = ", " }')
+  [[ -z $slowest ]] || say default "Slowest steps: $slowest"
+fi
 if [[ -s $DOTFILES_UPDATE_FAILURES_FILE ]]; then
   failures+=("${(@f)$(<"$DOTFILES_UPDATE_FAILURES_FILE")}")
 fi

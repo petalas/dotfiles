@@ -995,8 +995,33 @@ versioned_application_label() {
     fi
 }
 
+refresh_apply_brew_inventory() {
+    local formulae casks taps
+    apply_brew_inventory_ready=0
+    [[ "$apply_os" == macos && -z "${DOTFILES_INSTALL_PLAN_ADAPTER:-}" ]] || return 0
+    command -v brew >/dev/null 2>&1 || return 0
+    formulae=$(HOMEBREW_NO_AUTO_UPDATE=1 brew list --formula --full-name 2>/dev/null) || return 0
+    casks=$(HOMEBREW_NO_AUTO_UPDATE=1 brew list --cask --full-name 2>/dev/null) || return 0
+    taps=$(HOMEBREW_NO_AUTO_UPDATE=1 brew tap 2>/dev/null) || return 0
+    apply_brew_formulae=$'\n'"$formulae"$'\n'
+    apply_brew_casks=$'\n'"$casks"$'\n'
+    apply_brew_taps=$'\n'"$taps"$'\n'
+    apply_brew_inventory_ready=1
+}
+
+apply_brew_registration_known() {
+    [[ "${apply_brew_inventory_ready:-0}" == 1 ]] || return 1
+    case "$1" in
+        brew-formula) [[ "$apply_brew_formulae" == *$'\n'"${2#homebrew/core/}"$'\n'* ]] ;;
+        brew-cask) [[ "$apply_brew_casks" == *$'\n'"${2#homebrew/cask/}"$'\n'* ]] ;;
+        brew-tap) [[ "$apply_brew_taps" == *$'\n'"$2"$'\n'* ]] ;;
+        *) return 1 ;;
+    esac
+}
+
 homebrew_registration_exists() {
     local kind=$1 value=$2 flag=--formula identity_key=full_name info short_name
+    apply_brew_registration_known "$kind" "$value" && return 0
     [[ "$kind" != brew-cask ]] || { flag=--cask; identity_key=full_token; }
     if [[ "$value" == */* ]]; then
         info=$(HOMEBREW_NO_AUTO_UPDATE=1 brew info --json=v2 "$value" 2>/dev/null) || return 1
@@ -1759,7 +1784,7 @@ run_real_batch() {
                 source "$root_dir/setup-brew.sh"
                 setup_homebrew
             }
-            if [[ "${_INSTALL_PLAN_BREW_PREPARED:-0}" != 1 ]]; then
+            if [[ "${_INSTALL_PLAN_BREW_PREPARED:-0}" != 1 && "${DOTFILES_UPD_OWNS_BREW_REFRESH:-0}" != 1 ]]; then
                 brew update || echo 'Warning: Homebrew update failed; continuing.' >&2
                 _INSTALL_PLAN_BREW_PREPARED=1
             fi
@@ -1919,6 +1944,7 @@ execute_ai_skill_source_batches() {
 
 execute_action_batches() {
     local operation=$1 kind index entries batch_result prerequisite_batch_failed=0
+    local brew_mutated=0 value
     [[ -z "${DOTFILES_INSTALL_PLAN_ADAPTER:-}" || -n "${DOTFILES_INSTALL_PLAN_BATCH_ADAPTER:-}" ]] || return 0
     for kind in apt-package pacman-package brew-tap brew-formula brew-cask npm-package cargo-package ai-skill; do
         [[ "${interrupted:-0}" != 1 ]] || break
@@ -1937,15 +1963,25 @@ execute_action_batches() {
         index=0
         while ((index < ${#apply_action_apps[@]})); do
             if [[ "${apply_action_kinds[$index]}" == "$kind" ]]; then
-                printf '%s\t%s\t%s\n' "${apply_action_apps[$index]}" \
-                    "${apply_action_values[$index]}" "${apply_action_options[$index]}" >>"$entries"
+                value=${apply_action_values[$index]}
+                if apply_brew_registration_known "$kind" "$value" &&
+                   ! { [[ "$kind:${value#homebrew/cask/}" == brew-cask:t3-code@nightly ]] &&
+                       apply_brew_registration_known brew-cask t3-code; }; then
+                    apply_action_done[$index]=1
+                    settle_action_operation "$index" skipped
+                else
+                    printf '%s\t%s\t%s\n' "${apply_action_apps[$index]}" \
+                        "$value" "${apply_action_options[$index]}" >>"$entries"
+                fi
             fi
             index=$((index + 1))
         done
         if [[ ! -s "$entries" ]]; then rm -f "$entries"; continue; fi
         index=0
         while ((index < ${#apply_action_apps[@]})); do
-            [[ "${apply_action_kinds[$index]}" != "$kind" ]] || start_action_operation "$index"
+            if [[ "${apply_action_kinds[$index]}" == "$kind" && "${apply_action_done[$index]}" != 1 ]]; then
+                start_action_operation "$index"
+            fi
             index=$((index + 1))
         done
         show_apply_status "$(wc -l <"$entries" | tr -d ' ') $kind entries in one batch"
@@ -1955,11 +1991,12 @@ execute_action_batches() {
         else
             run_real_batch "$operation" "$kind" "$entries" || batch_result=$?
         fi
+        case "$kind" in brew-tap|brew-formula|brew-cask) brew_mutated=1 ;; esac
         rm -f "$entries"
         if [[ "$batch_result" == 0 ]]; then
             index=0
             while ((index < ${#apply_action_apps[@]})); do
-                if [[ "${apply_action_kinds[$index]}" == "$kind" ]]; then
+                if [[ "${apply_action_kinds[$index]}" == "$kind" && "${apply_action_done[$index]}" != 1 ]]; then
                     apply_action_done[$index]=1
                     settle_action_operation "$index" succeeded
                 fi
@@ -1971,6 +2008,7 @@ execute_action_batches() {
         fi
         [[ "${interrupted:-0}" != 1 ]] || break
     done
+    if ((brew_mutated)); then refresh_apply_brew_inventory; fi
 }
 
 emit_event() {
@@ -2268,6 +2306,11 @@ execute_plan_app() {
             _INSTALL_PLAN_CURRENT_ACTION_INDEX=$action_index
             run_plan_adapter "$operation" "${apply_action_kinds[$action_index]}" \
                 "${apply_action_values[$action_index]}" "${apply_action_options[$action_index]}" || adapter_failed=1
+            case "${apply_action_kinds[$action_index]}" in
+                installer|brew-tap|brew-formula|brew-cask)
+                    # Direct providers can invoke Brew internally.
+                    apply_brew_inventory_ready=0 ;;
+            esac
             unset _INSTALL_PLAN_CURRENT_ACTION_INDEX
             if [[ "$adapter_failed" == 1 ]]; then
                 settle_action_operation "$action_index" failed
@@ -2542,6 +2585,7 @@ write_run_report() {
 apply_plan() {
     local operation='' plan='' approval='' report='' index step_id step_failed=0 app_index action_index interrupted=0
     local step_action_failed dependency_failed
+    local apply_brew_inventory_ready=0 apply_brew_formulae='' apply_brew_casks='' apply_brew_taps=''
     shift
     while (($#)); do
         case "$1" in
@@ -2568,6 +2612,11 @@ apply_plan() {
           -z "${DOTFILES_INSTALL_PLAN_ADAPTER:-}" ]]; then
         validate_resolved_plan_against_catalog
     fi
+    if [[ "$apply_os" == macos && "${DOTFILES_INSTALL_PLAN_ADAPTER:-}" == "" ]]; then
+        # shellcheck source=machine-run-lock.sh
+        source "$root_dir/lib/machine-run-lock.sh"
+        dotfiles_lock_machine_run || return $?
+    fi
     export NONINTERACTIVE=1 HOMEBREW_NO_ASK=1 DOTFILES_NONINTERACTIVE=1
     export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a GIT_TERMINAL_PROMPT=0
     exec </dev/null
@@ -2584,6 +2633,7 @@ apply_plan() {
         if [[ "$interrupted" == 1 ]]; then step_failed=1; break; fi
         [[ "$step_id" == dependencies ]] || start_registered_operation "step:$index"
         if [[ "$step_id" == dependencies ]]; then
+            refresh_apply_brew_inventory
             execute_action_batches "$operation"
             app_index=0
             while ((app_index < ${#apply_app_ids[@]})); do

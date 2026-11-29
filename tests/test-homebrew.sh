@@ -117,6 +117,7 @@ HOMEBREW_TEST_MIRROR=tuna HOMEBREW_TEST_FETCH_FAILS=1 HOMEBREW_OUTDATED_CASKS=sl
     homebrew_upgrade_individually >"$fixture/results" 2>"$fixture/stderr"
 grep -Fxq 'fetch --cask slack' "$log"
 grep -Fxq 'Homebrew cask prefetch incomplete.' "$fixture/stderr"
+grep -Fxq '0 of 5 Homebrew downloads complete, 5 unconfirmed.' "$fixture/results"
 grep -Fxq 'Upgraded slack 1.0 ==> 2.0' "$fixture/results"
 grep -Fxq 'source https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles upgrade --formula first' "$log"
 [[ -z ${HOMEBREW_BOTTLE_DOMAIN:-} ]]
@@ -147,6 +148,10 @@ if grep -Fq 'upgrade --formula pinned' "$log" || grep -Fq dependency "$fixture/r
     exit 1
 fi
 [[ $(grep -c '^Upgraded gh ' "$fixture/results") == 1 ]]
+
+printf '\037group:formula\n✔︎ Bottle Manifest first (2.0)\n✔︎ Bottle first (2.0)\n✔︎ Bottle first (2.0)\n\037end:0\n\037group:cask\n✘ Cask slack (2.0)\n\037end:1\n' |
+    bash "$repo_dir/lib/homebrew-fetch-progress.sh" formula:first formula:cached cask:slack cask:unknown >"$fixture/progress"
+grep -Fxq '2 of 4 Homebrew downloads complete, 1 failed, 1 unconfirmed.' "$fixture/progress"
 
 # A broken unrelated formula must not prevent GitHub CLI or later upgrades.
 : >"$log"

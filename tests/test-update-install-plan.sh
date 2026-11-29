@@ -7,6 +7,7 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/repo/.git" "$fixture/repo/lib" "$fixture/bin" "$fixture/home"
 cp "$repo_dir/update-dotfiles" "$fixture/repo/update-dotfiles"
 cp "$repo_dir/lib/update-report.sh" "$fixture/repo/lib/update-report.sh"
+cp "$repo_dir/lib/machine-run-lock.sh" "$fixture/repo/lib/machine-run-lock.sh"
 # Version snapshots parse JSON; the restricted PATH below omits Homebrew's bin.
 ln -s "$(command -v jq)" "$fixture/bin/jq"
 cat >"$fixture/repo/link-dotfiles.sh" <<'EOF'
@@ -29,6 +30,8 @@ elif [[ "$1" == apply && "${PLAN_APPLY_FAIL:-0}" == 1 ]]; then
     printf 'fixture reconciliation detail\n' >&2
     printf 'Yazi packages\n' >>"$DOTFILES_UPDATE_FAILURES_FILE"
     exit 23
+elif [[ "$1" == apply && "${DOTFILES_UPD_OWNS_BREW_REFRESH:-0}" == 1 ]]; then
+    printf 'reconcile uses updater Homebrew metadata\n' >>"$UPDATE_TEST_LOG"
 fi
 EOF
 cat >"$fixture/repo/lib/packages.sh" <<'EOF'
@@ -381,12 +384,14 @@ fi
 
 # Exercise the actual macOS branch on either host. Only this fixture invocation
 # overrides Zsh's OSTYPE; it uses the real Homebrew helper with a fake brew.
-cp "$repo_dir/lib/homebrew.sh" "$fixture/repo/lib/homebrew.sh"
+cp "$repo_dir/lib/homebrew.sh" "$repo_dir/lib/homebrew-fetch-progress.sh" "$fixture/repo/lib/"
 cat >"$fixture/bin/brew" <<'EOF'
 #!/usr/bin/env bash
 printf 'brew %s\n' "$*" >>"$UPDATE_TEST_LOG"
 case "$*" in
-    update) : ;;
+    update)
+        [[ "${BREW_TEST_RETRY:-0}" != 1 || $(grep -c '^brew update$' "$UPDATE_TEST_LOG") != 1 ]]
+        ;;
     'outdated --json=v2')
         printf '{"formulae":[{"name":"gh","installed_versions":["2.0.0"],"current_version":"2.1.0","pinned":false}],"casks":[]}\n'
         ;;
@@ -404,7 +409,8 @@ env -u GITHUB_TOKEN -u GITHUB_ACCESS_TOKEN -u GH_TOKEN \
     UPDATE_TEST_LOG="$fixture/macos.log" XDG_STATE_HOME="$fixture/macos-state" \
     "$zsh_bin" -c 'OSTYPE=darwin; source "$1" --after-dotfiles-pull' zsh "$fixture/repo/update-dotfiles" \
     >"$fixture/macos-out" 2>"$fixture/macos-err"
-grep -Fxq 'brew update' "$fixture/macos.log"
+[[ $(grep -c '^brew update$' "$fixture/macos.log") == 1 ]]
+grep -Fxq 'reconcile uses updater Homebrew metadata' "$fixture/macos.log"
 grep -Fxq 'brew upgrade --formula gh' "$fixture/macos.log"
 grep -Fxq 'Upgraded gh 2.0.0 ==> 2.1.0' "$fixture/macos-out"
 grep -Fxq 'jq 1.8.1 ==> already latest' "$fixture/macos-out"
@@ -416,6 +422,34 @@ fi
 if grep -Eq '^(system upgrade|gh repository)$' "$fixture/macos.log"; then
     echo 'macOS updater invoked Linux package maintenance' >&2
     exit 1
+fi
+
+env -u GITHUB_TOKEN -u GITHUB_ACCESS_TOKEN -u GH_TOKEN \
+    DOTFILES_DIR="$fixture/repo" HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/.config" \
+    SDKMAN_DIR="$fixture/home/.sdkman" PATH="$fixture/bin:/bin:/usr/bin" BREW_TEST_RETRY=1 \
+    UPDATE_TEST_LOG="$fixture/macos-retry.log" XDG_STATE_HOME="$fixture/macos-state" \
+    "$zsh_bin" -c 'OSTYPE=darwin; source "$1" --after-dotfiles-pull' zsh "$fixture/repo/update-dotfiles" \
+    >"$fixture/macos-retry-out" 2>"$fixture/macos-retry-err"
+[[ $(grep -c '^brew update$' "$fixture/macos-retry.log") == 2 ]]
+grep -Fxq 'Upgraded gh 2.0.0 ==> 2.1.0' "$fixture/macos-retry-out"
+grep -Fq 'Upgraded gh 2.0.0 ==> 2.1.0' "$fixture/macos-state/dotfiles/previous-update.log"
+
+if [[ -x /usr/bin/lockf ]]; then
+    (
+        source "$repo_dir/lib/machine-run-lock.sh"
+        export XDG_STATE_HOME="$fixture/macos-state"
+        dotfiles_lock_machine_run
+        # An independent invocation fails before rotating the current log.
+        if DOTFILES_DIR="$fixture/repo" "$zsh_bin" -c '
+            exec 8>&-
+            OSTYPE=darwin
+            source "$1" --after-dotfiles-pull
+        ' zsh "$fixture/repo/update-dotfiles" >"$fixture/busy-out" 2>"$fixture/busy-err"; then
+            exit 1
+        fi
+        grep -Fq 'Another dotfiles setup or update is running.' "$fixture/busy-err"
+        grep -Fq 'Homebrew metadata refresh failed.' "$XDG_STATE_HOME/dotfiles/latest-update.log"
+    )
 fi
 
 printf 'Update plan integration tests passed.\n'

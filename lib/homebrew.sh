@@ -7,7 +7,8 @@ else
     _homebrew_file=$(print -P '%N')
 fi
 # shellcheck source=update-report.sh
-source "$(cd "$(dirname "$_homebrew_file")" && pwd)/update-report.sh"
+_homebrew_lib_dir=$(cd "$(dirname "$_homebrew_file")" && pwd)
+source "$_homebrew_lib_dir/update-report.sh"
 unset _homebrew_file
 
 _homebrew_report_failure() {
@@ -231,29 +232,57 @@ _homebrew_fastest_bottle_domain() {
 }
 
 _homebrew_prefetch_upgrades() {
-    local -a formulae=() casks=()
-    local kind name installed latest pinned
+    local -a formulae=() casks=() packages=()
+    local kind name installed latest pinned cache_dir='' cask_cache_keys=''
     while IFS=$'\t' read -r kind name installed latest pinned; do
         [[ -n "$latest" && "$pinned" != true ]] || continue
         case "$kind" in
             formula) formulae+=("$name") ;;
             cask) casks+=("$name") ;;
+            *) continue ;;
         esac
+        packages+=("$kind:$name")
     done <<<"$1"
     ((${#formulae[@]} + ${#casks[@]} > 1)) || return 0
     [[ "${HOMEBREW_DOWNLOAD_CONCURRENCY:-}" != 1 ]] || return 0
 
-    update_report_status 'Downloading Homebrew upgrades...'
+    if _update_report_tty; then
+        cache_dir=$(brew --cache 2>/dev/null) || cache_dir=
+        if [[ -d "$cache_dir/downloads" ]] && ((${#casks[@]})); then
+            cask_cache_keys=$(_homebrew_cask_cache_keys "${casks[@]}")
+        fi
+    fi
     printf '\nPrefetching Homebrew upgrades. Individual upgrades will retry failed downloads.\n'
-    if ((${#formulae[@]})); then
-        HOMEBREW_NO_AUTO_UPDATE=1 brew fetch --formula "${formulae[@]}" </dev/null ||
-            printf 'Homebrew formula prefetch incomplete.\n' >&2
+    {
+        if ((${#formulae[@]})); then
+            _homebrew_fetch_batch formula "${formulae[@]}"
+        fi
+        if ((${#casks[@]})); then
+            _homebrew_fetch_batch cask "${casks[@]}"
+        fi
+    } | DOTFILES_BREW_FETCH_CACHE="$cache_dir" DOTFILES_BREW_CASK_KEYS="$cask_cache_keys" \
+        bash "$_homebrew_lib_dir/homebrew-fetch-progress.sh" "${packages[@]}"
+}
+
+_homebrew_cask_cache_keys() {
+    local catalogue cask_name download_url digest
+    catalogue=$(HOMEBREW_NO_AUTO_UPDATE=1 brew info --json=v2 --cask "$@" 2>/dev/null) || return 0
+    while IFS=$'\t' read -r cask_name download_url; do
+        digest=$(printf '%s' "$download_url" | shasum -a 256) || continue
+        printf '%s\t%s\n' "$cask_name" "${digest%% *}"
+    done < <(printf '%s\n' "$catalogue" | jq -r '
+        .casks[] | select(.url != null) | [.full_token, .url] | @tsv' 2>/dev/null)
+}
+
+_homebrew_fetch_batch() {
+    local kind=$1 result=0
+    shift
+    printf '\037group:%s\n' "$kind"
+    HOMEBREW_NO_AUTO_UPDATE=1 brew fetch "--$kind" "$@" </dev/null 2>&1 || result=$?
+    if ((result != 0)); then
+        printf 'Homebrew %s prefetch incomplete.\n' "$kind" >&2
     fi
-    if ((${#casks[@]})); then
-        HOMEBREW_NO_AUTO_UPDATE=1 brew fetch --cask "${casks[@]}" </dev/null ||
-            printf 'Homebrew cask prefetch incomplete.\n' >&2
-    fi
-    update_report_clear
+    printf '\037end:%s\n' "$result"
 }
 
 # Upgrade each outdated entry separately so one broken package cannot hide the

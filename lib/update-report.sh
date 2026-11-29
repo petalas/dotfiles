@@ -22,11 +22,12 @@ update_report_progress() {
     update_report_status "Updating $1..."
 }
 
-# update_report_bar FINISHED TOTAL TEXT
+# update_report_bar FINISHED TOTAL TEXT [MAX_BAR_CELLS]
 # Show a transient progress bar, counter, and TEXT cut to the terminal width.
 update_report_bar() {
     _update_report_tty || return 0
-    local finished=$1 total=$2 text=$3 columns cells filled bar='' rest='' index=0 counter room
+    local finished=$1 total=$2 text=$3 max_cells=${4:-24}
+    local columns cells filled bar='' rest='' index=0 counter room
     if [ "$total" -le 0 ]; then
         update_report_status "$text"
         return 0
@@ -36,7 +37,7 @@ update_report_bar() {
     # A terminal without a reported size answers 0 columns.
     case "$columns" in '' | *[!0-9]* | 0) columns=80 ;; esac
     cells=$((columns / 3))
-    [ "$cells" -le 24 ] || cells=24
+    [ "$cells" -le "$max_cells" ] || cells=$max_cells
     filled=$((finished * cells / total))
     while [ "$index" -lt "$cells" ]; do
         if [ "$index" -lt "$filled" ]; then bar="$bar━"; else rest="$rest━"; fi
@@ -57,6 +58,13 @@ update_report_bar() {
 update_report_clear() {
     _update_report_tty || return 0
     printf '\r\033[K' >&"$DOTFILES_UPDATE_TERMINAL_FD"
+}
+
+update_report_note() {
+    printf '%s\n' "$1"
+    if [ -n "${DOTFILES_UPDATE_TERMINAL_FD:-}" ]; then
+        printf '%s\n' "$1" >&"$DOTFILES_UPDATE_TERMINAL_FD"
+    fi
 }
 
 # update_report_result STATE NAME [OLD] [NEW]
