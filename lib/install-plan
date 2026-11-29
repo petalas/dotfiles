@@ -2104,6 +2104,7 @@ removal_operation_label() {
 initialize_event_operations() {
     local index app_index outcome dependencies_enabled=0
     event_operation_ids=(); event_operation_labels=(); event_operation_states=()
+    event_operation_started=()
     for index in "${!apply_step_ids[@]}"; do
         if [[ "${apply_step_ids[$index]}" == dependencies && "${apply_step_states[$index]}" == on ]]; then
             dependencies_enabled=1
@@ -2140,6 +2141,7 @@ start_registered_operation() {
     index=$(find_value_index "$id" "${event_operation_ids[@]}") || fail "unregistered progress operation: $id"
     [[ "${event_operation_states[$index]}" == pending ]] || return 0
     event_operation_states[$index]=active
+    event_operation_started[$index]=$SECONDS
     emit_event operation-start "$id" "${event_operation_labels[$index]}" indeterminate
     show_apply_status "${event_operation_labels[$index]}"
 }
@@ -2149,13 +2151,19 @@ show_apply_status() {
 }
 
 settle_registered_operation() {
-    local id=$1 status=$2 index
+    local id=$1 status=$2 index elapsed
     index=$(find_value_index "$id" "${event_operation_ids[@]}") || fail "unregistered progress operation: $id"
     [[ "${event_operation_states[$index]}" != settled ]] || return 0
     start_registered_operation "$id"
     event_operation_states[$index]=settled
     event_settled=$((event_settled + 1))
     emit_event operation-settled "$id" "$status" "$event_settled" "$event_total"
+    if [[ "${DOTFILES_UPD_RECONCILING:-0}" == 1 ]]; then
+        elapsed=$((SECONDS - event_operation_started[index]))
+        if (( elapsed > 0 )); then
+            printf ':: Reconciled %s in %ss (%s)\n' "${event_operation_labels[$index]}" "$elapsed" "$status"
+        fi
+    fi
 }
 
 action_has_suboperations() {

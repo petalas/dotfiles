@@ -99,6 +99,17 @@ if grep -Fq "args=-C $fixture/home/git/notes pull " "$GIT_LOG"; then
     exit 1
 fi
 
+grep -Fq "args=-C $fixture/home/.config/nvim pull --ff-only --quiet " "$GIT_LOG"
+: >"$GIT_LOG"
+HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/.config" PATH="$test_path" \
+    DOTFILES_UPD_RECONCILING=1 "$repo_dir/setup-tools.sh" >"$fixture/reconcile.out"
+grep -Fq "args=-C $fixture/home/.config/nvim remote get-url origin " "$GIT_LOG"
+if grep -Fq "args=-C $fixture/home/.config/nvim pull " "$GIT_LOG"; then
+    echo 'Selected reconciliation ran a second Neovim repository sync.' >&2
+    exit 1
+fi
+grep -Eq '^:: Reconciled tmux plugins in [0-9]+s$' "$fixture/reconcile.out"
+
 HOME="$fixture/unauthenticated-home" PATH="$test_path" GH_AUTH_EXIT=1 \
     "$repo_dir/setup-tools.sh" >"$fixture/unauthenticated.out" 2>"$fixture/unauthenticated.err"
 [[ ! -e "$fixture/unauthenticated-home/git/notes" ]]

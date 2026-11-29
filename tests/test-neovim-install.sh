@@ -49,7 +49,10 @@ make_archive 0.13.0-dev "$archive"
         digest=$(_neovim_sha256 "$NVIM_TEST_ARCHIVE")
         printf '{"assets":[{"name":"nvim-linux-x86_64.tar.gz","browser_download_url":"https://github.com/neovim/neovim/releases/download/nightly/nvim-linux-x86_64.tar.gz","digest":"sha256:%s"}]}' "$digest"
     }
-    download_file() { cp "$NVIM_TEST_ARCHIVE" "$2"; }
+    download_file() {
+        [[ "${NVIM_TEST_SKIP_DOWNLOAD:-0}" == 0 ]] || return 42
+        cp "$NVIM_TEST_ARCHIVE" "$2"
+    }
 
     # An old distro binary must not short-circuit installation of the managed nightly.
     [[ $(command -v nvim) == "$fixture/old-bin/nvim" ]]
@@ -59,6 +62,11 @@ make_archive 0.13.0-dev "$archive"
     [[ $(readlink "$HOME/.local/bin/nvim") == "$HOME/.local/share/nvim-nightly/bin/nvim" ]]
     hash -r
     [[ $(command -v nvim) == "$HOME/.local/bin/nvim" ]]
+    [[ $(nvim --version | head -n 1) == 'NVIM v0.13.0-dev' ]]
+
+    NVIM_TEST_SKIP_DOWNLOAD=1 install_neovim
+    rm "$HOME/.local/share/nvim-nightly/bin/nvim"
+    install_neovim
     [[ $(nvim --version | head -n 1) == 'NVIM v0.13.0-dev' ]]
 
     # Reconciliation upgrades an existing managed install rather than treating presence as current.

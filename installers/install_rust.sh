@@ -18,9 +18,17 @@ _install_rustup() {
 }
 
 _install_rust_toolchain() {
-    "$CARGO_HOME/bin/rustup" set profile default || return 1
-    "$CARGO_HOME/bin/rustup" update stable || return 1
-    "$CARGO_HOME/bin/rustup" default stable || return 1
+    local rustup_bin="$CARGO_HOME/bin/rustup" stable_rustc stable_cargo
+    "$rustup_bin" set profile default || return 1
+    if [[ -n "${DOTFILES_UPD_RUSTUP:-}" && "$DOTFILES_UPD_RUSTUP" -ef "$rustup_bin" ]] &&
+       stable_rustc=$("$rustup_bin" which --toolchain stable rustc 2>/dev/null) &&
+       stable_cargo=$("$rustup_bin" which --toolchain stable cargo 2>/dev/null) &&
+       [[ -x "$stable_rustc" && -x "$stable_cargo" ]]; then
+        echo 'Stable Rust is installed. upd will check for updates later in this run.'
+    else
+        "$rustup_bin" update stable || return 1
+    fi
+    "$rustup_bin" default stable || return 1
     hash -r 2>/dev/null || true
 
     [[ "$(command -v rustc 2>/dev/null || true)" == "$CARGO_HOME/bin/rustc" ]] || {

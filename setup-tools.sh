@@ -16,7 +16,7 @@ source lib/yazi.sh
 
 failures=()
 run_best_effort() {
-    local label="$1"
+    local label="$1" started=$SECONDS
     shift
     printf '\n==> %s\n' "$label"
     if ! "$@"; then
@@ -26,10 +26,20 @@ run_best_effort() {
             printf '%s\n' "$label" >>"$DOTFILES_UPDATE_FAILURES_FILE"
         fi
     fi
+    if [[ "${DOTFILES_UPD_RECONCILING:-0}" == 1 ]]; then
+        printf ':: Reconciled %s in %ss\n' "$label" "$((SECONDS - started))"
+    fi
 }
 
 setup_nvim_repository() {
-    clone_or_ff https://github.com/petalas/nvim.git "$HOME/.config/nvim" custom
+    local destination="$HOME/.config/nvim" repository=https://github.com/petalas/nvim.git
+    if [[ "${DOTFILES_UPD_RECONCILING:-0}" == 1 && -d "$destination/.git" && -r lib/nvim-sync.sh &&
+          "${XDG_CONFIG_HOME:-$HOME/.config}/nvim" == "$destination" ]]; then
+        _git_origin_matches "$destination" "$repository" || return 1
+        echo 'The Neovim configuration will sync later in this updater run.'
+        return 0
+    fi
+    clone_or_ff "$repository" "$destination" custom
 }
 
 setup_notes_repository() {

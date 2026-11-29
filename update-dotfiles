@@ -333,10 +333,12 @@ if [[ -x $plan_engine ]]; then
   if run_step "resolve installation plan" \
     "$plan_engine" prepare --mode defaults --os "$(source "$DOTFILES_ROOT/lib/platform.sh" && dotfiles_os)" --output "$resolved_plan"; then
     if (( brew_refresh_attempted )); then
-      DOTFILES_UPD_OWNS_BREW_REFRESH=1 HOMEBREW_NO_AUTO_UPDATE=1 \
+      DOTFILES_UPD_RECONCILING=1 DOTFILES_UPD_RUSTUP="${commands[rustup]:-}" \
+        DOTFILES_UPD_OWNS_BREW_REFRESH=1 HOMEBREW_NO_AUTO_UPDATE=1 \
         run_step "selected reconciliation" "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
     else
-      run_step "selected reconciliation" "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
+      DOTFILES_UPD_RECONCILING=1 DOTFILES_UPD_RUSTUP="${commands[rustup]:-}" \
+        run_step "selected reconciliation" "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
     fi
   fi
 else

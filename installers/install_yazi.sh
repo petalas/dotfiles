@@ -81,6 +81,15 @@ install_yazi() {
 			return 1
 		fi
 	done
+	if [[ -f "$target/.archive-sha256" && "$(<"$target/.archive-sha256")" == "$expected" &&
+		-L "$ya_launcher" && "$(readlink "$ya_launcher")" == "$target/ya" &&
+		-L "$yazi_launcher" && "$(readlink "$yazi_launcher")" == "$target/yazi" ]] &&
+		_yazi_pair_is_compatible "$ya_launcher" "$yazi_launcher"; then
+		export PATH="$bin_dir:$PATH"
+		hash -r 2>/dev/null || true
+		echo "Yazi ${tag#v} is already installed with a matching ya CLI."
+		return 0
+	fi
 
 	work_dir=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-yazi.XXXXXX") || return 1
 	archive="$work_dir/$asset"
@@ -119,7 +128,7 @@ install_yazi() {
 		rm -rf "$work_dir"
 		return 1
 	}
-	if ! cp -a "$extracted/." "$stage/"; then
+	if ! cp -a "$extracted/." "$stage/" || ! printf '%s\n' "$expected" >"$stage/.archive-sha256"; then
 		rm -rf "$work_dir" "$stage"
 		return 1
 	fi

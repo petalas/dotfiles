@@ -6,12 +6,20 @@ install_node_operations() {
 }
 
 _install_nvm() {
-    local nvm_version=v0.40.6
+    local nvm_version=v0.40.6 current_commit pinned_commit
     local nvm_installer="https://raw.githubusercontent.com/nvm-sh/nvm/$nvm_version/install.sh"
 
     export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-    echo "Installing/updating nvm $nvm_version..."
-    PROFILE=/dev/null run_downloaded_script bash "$nvm_installer" || return 1
+    if [[ -s "$NVM_DIR/nvm.sh" && -e "$NVM_DIR/.git" ]] &&
+       current_commit=$(git -C "$NVM_DIR" rev-parse --verify HEAD 2>/dev/null) &&
+       pinned_commit=$(git -C "$NVM_DIR" rev-parse --verify "refs/tags/$nvm_version^{commit}" 2>/dev/null) &&
+       [[ "$current_commit" == "$pinned_commit" ]] &&
+       git -C "$NVM_DIR" diff --quiet HEAD --; then
+        echo "nvm $nvm_version is already installed."
+    else
+        echo "Installing/updating nvm $nvm_version..."
+        PROFILE=/dev/null run_downloaded_script bash "$nvm_installer" || return 1
+    fi
 
     if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
         echo "nvm did not install its loader at $NVM_DIR/nvm.sh" >&2

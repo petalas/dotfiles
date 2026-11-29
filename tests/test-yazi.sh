@@ -17,6 +17,7 @@ export YAZI_TEST_STATE="$fixture_dir/state"
 export YAZI_TEST_SCENARIO="$fixture_dir/scenario"
 export YAZI_TEST_LOG="$fixture_dir/commands"
 export YAZI_CONFIG_HOME="$fixture_dir/yazi-config"
+export XDG_CACHE_HOME="$fixture_dir/cache"
 mkdir -p "$HOME" "$YAZI_CONFIG_HOME"
 touch "$YAZI_CONFIG_HOME/package.toml"
 
@@ -45,8 +46,10 @@ if [[ "${1:-}" == "pkg" && "${2:-}" == "install" ]]; then
 		exit 1
 	fi
 	printf 'ya:%s\n' "$*" >>"$YAZI_TEST_LOG"
-	[[ "$state" == "modern" ]]
-	exit
+	[[ "$state" == "modern" && ${YAZI_TEST_FAIL_INSTALL:-0} == 0 ]] || exit 1
+	mkdir -p "$YAZI_CONFIG_HOME/plugins/fixture.yazi"
+	printf 'return {}\n' >"$YAZI_CONFIG_HOME/plugins/fixture.yazi/main.lua"
+	exit 0
 fi
 
 exit 2
@@ -117,9 +120,9 @@ fi
 
 # Install and select the checksummed official release pair.
 download_stdout() {
-	cat <<'EOF'
-{"tag_name":"v26.8.15","assets":[{"name":"yazi-x86_64-unknown-linux-gnu.zip","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","browser_download_url":"https://github.com/sxyazi/yazi/releases/download/v26.8.15/yazi-x86_64-unknown-linux-gnu.zip"}]}
-EOF
+	local digest
+	digest=$(printf '%064d\n' 0 | tr 0 "${YAZI_TEST_DIGEST:-a}")
+	printf '{"tag_name":"v26.9.1","assets":[{"name":"yazi-x86_64-unknown-linux-gnu.zip","digest":"sha256:%s","browser_download_url":"https://github.com/sxyazi/yazi/releases/download/v26.9.1/yazi-x86_64-unknown-linux-gnu.zip"}]}' "$digest"
 }
 download_file() {
 	printf 'download:%s\n' "$1" >>"$YAZI_TEST_LOG"
@@ -141,7 +144,15 @@ printf 'modern\n' >"$YAZI_TEST_STATE"
 install_yazi >/dev/null
 [[ $(command -v ya) == "$HOME/.local/bin/ya" ]]
 [[ $(command -v yazi) == "$HOME/.local/bin/yazi" ]]
-assert_log_line 'download:https://github.com/sxyazi/yazi/releases/download/v26.8.15/yazi-x86_64-unknown-linux-gnu.zip'
+release_download='download:https://github.com/sxyazi/yazi/releases/download/v26.9.1/yazi-x86_64-unknown-linux-gnu.zip'
+assert_log_line "$release_download"
+: >"$YAZI_TEST_LOG"
+install_yazi >/dev/null
+assert_no_log_line "$release_download"
+rm "$HOME/.local/bin/ya"
+install_yazi >/dev/null
+assert_log_line "$release_download"
+[[ $(command -v ya) == "$HOME/.local/bin/ya" ]]
 
 [[ $(_yazi_release_layout macos arm64) == $'yazi-aarch64-apple-darwin.zip\tyazi-aarch64-apple-darwin' ]]
 [[ $(_yazi_release_layout ubuntu x86_64) == $'yazi-x86_64-unknown-linux-gnu.zip\tyazi-x86_64-unknown-linux-gnu' ]]
@@ -156,7 +167,7 @@ _yazi_sha256() {
 	printf '%064d\n' 0 | tr 0 b
 }
 : >"$YAZI_TEST_LOG"
-if install_yazi >/dev/null 2>&1; then
+if YAZI_TEST_DIGEST=c install_yazi >/dev/null 2>&1; then
 	echo "Expected install_yazi to reject a bad release checksum" >&2
 	exit 1
 fi
@@ -173,5 +184,24 @@ if grep -Fq 'pkg add' "$YAZI_TEST_LOG"; then
 	echo "Yazi packages must be restored from package.toml, not re-added" >&2
 	exit 1
 fi
+
+: >"$YAZI_TEST_LOG"
+install_yazi_packages
+assert_no_log_line 'ya:pkg install'
+
+rm "$YAZI_CONFIG_HOME/plugins/fixture.yazi/main.lua"
+if YAZI_TEST_FAIL_INSTALL=1 install_yazi_packages; then
+	echo 'A failed package repair was reported as successful.' >&2
+	exit 1
+fi
+: >"$YAZI_TEST_LOG"
+install_yazi_packages
+assert_log_line 'ya:pkg install'
+[[ -f "$YAZI_CONFIG_HOME/plugins/fixture.yazi/main.lua" ]]
+
+: >"$YAZI_TEST_LOG"
+printf '# changed\n' >>"$YAZI_CONFIG_HOME/package.toml"
+install_yazi_packages
+assert_log_line 'ya:pkg install'
 
 echo "Yazi installer tests passed."

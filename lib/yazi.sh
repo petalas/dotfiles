@@ -56,8 +56,37 @@ print_yazi_compatibility_error() {
 	printf 'Expected matching versions with support for `ya pkg`.\n' >&2
 }
 
+_yazi_package_fingerprint() (
+	set -o pipefail
+	local config_home=$1 entry cli_version
+	local -a digest=(shasum -a 256)
+	command -v sha256sum >/dev/null 2>&1 && digest=(sha256sum)
+	cli_version=$(yazi_cli_version) || return 1
+	{
+		printf '%s\n' "$config_home" "$cli_version"
+		for entry in package.toml plugins flavors; do
+			if [[ -e "$config_home/$entry" ]]; then
+				find -L "$config_home/$entry" -type d -print -o -type f -exec "${digest[@]}" {} + ||
+					return 1
+			fi
+		done
+	} | LC_ALL=C sort | "${digest[@]}"
+)
+
+_record_yazi_package_state() {
+	local config_home=$1 state_file=$2 fingerprint temporary
+	fingerprint=$(_yazi_package_fingerprint "$config_home") || return 0
+	mkdir -p "${state_file%/*}" || return 0
+	temporary=$(mktemp "$state_file.XXXXXX") || return 0
+	if ! printf '%s\n' "$fingerprint" >"$temporary" || ! mv -f "$temporary" "$state_file"; then
+		rm -f "$temporary" || true
+	fi
+}
+
 install_yazi_packages() {
 	local config_home="${YAZI_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yazi}"
+	local state_file="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/yazi-packages.fingerprint"
+	local fingerprint
 
 	if ! yazi_is_compatible; then
 		print_yazi_compatibility_error
@@ -67,7 +96,16 @@ install_yazi_packages() {
 		printf 'Yazi package lockfile is missing: %s/package.toml\n' "$config_home" >&2
 		return 1
 	fi
+	# Record both the lockfile and the deployed trees. A missing or modified
+	# plugin must be repaired even when package.toml itself has not changed.
+	if [[ -f "$state_file" ]] &&
+		fingerprint=$(_yazi_package_fingerprint "$config_home") &&
+		[[ "$fingerprint" == "$(<"$state_file")" ]]; then
+		echo 'Locked Yazi packages are already installed.'
+		return 0
+	fi
 
 	echo "Installing locked Yazi packages from $config_home/package.toml"
-	YAZI_CONFIG_HOME="$config_home" ya pkg install
+	YAZI_CONFIG_HOME="$config_home" ya pkg install || return 1
+	_record_yazi_package_state "$config_home" "$state_file"
 }

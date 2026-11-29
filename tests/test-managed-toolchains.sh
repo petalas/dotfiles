@@ -70,6 +70,10 @@ EOF
             cat >"$CARGO_HOME/bin/rustup" <<'EOF'
 #!/usr/bin/env bash
 printf 'rustup %s\n' "$*" >>"$MANAGED_TOOLCHAIN_TEST_LOG"
+if [[ "$*" == 'which --toolchain stable rustc' || "$*" == 'which --toolchain stable cargo' ]]; then
+    [[ ${RUST_TEST_STABLE_PRESENT:-0} == 1 ]] || exit 1
+    printf '%s/bin/%s\n' "$CARGO_HOME" "$4"
+fi
 EOF
             cat >"$CARGO_HOME/bin/rustc" <<'EOF'
 #!/usr/bin/env bash
@@ -130,6 +134,22 @@ grep -Fxq 'nvm install lts/* --latest-npm' "$log"
 grep -Fxq 'nvm alias default lts/*' "$log"
 grep -Fxq 'nvm use lts/*' "$log"
 
+git -C "$NVM_DIR" init -q
+git -C "$NVM_DIR" add -- nvm.sh
+git -C "$NVM_DIR" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
+git -C "$NVM_DIR" tag v0.40.6
+: >"$log"
+install_node
+if grep -Fq 'url=https://raw.githubusercontent.com/nvm-sh/nvm/' "$log"; then
+    echo 'The already installed nvm version was downloaded again.' >&2
+    exit 1
+fi
+grep -Fxq 'nvm install lts/* --latest-npm' "$log"
+printf '\n# Local modification\n' >>"$NVM_DIR/nvm.sh"
+: >"$log"
+install_node
+grep -Fq 'url=https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.6/install.sh' "$log"
+
 PATH="$fixture/bin:/usr/bin:/bin"
 : >"$log"
 install_rust
@@ -140,6 +160,19 @@ grep -Fxq 'rustup update stable' "$log"
 grep -Fxq 'rustup default stable' "$log"
 [[ "$(install_node_operations)" == $'nvm\tEnsure nvm\nnode\tEnsure Node and npm' ]]
 [[ "$(install_rust_operations)" == $'rustup\tEnsure rustup\nstable\tEnsure the stable Rust toolchain' ]]
+
+: >"$log"
+DOTFILES_UPD_RUSTUP="$CARGO_HOME/bin/rustup" RUST_TEST_STABLE_PRESENT=1 install_rust
+grep -Fxq 'rustup which --toolchain stable rustc' "$log"
+grep -Fxq 'rustup which --toolchain stable cargo' "$log"
+grep -Fxq 'rustup default stable' "$log"
+if grep -Fxq 'rustup update stable' "$log"; then
+    echo 'Selected reconciliation ran a second stable Rust update.' >&2
+    exit 1
+fi
+: >"$log"
+DOTFILES_UPD_RUSTUP="$CARGO_HOME/bin/rustup" RUST_TEST_STABLE_PRESENT=0 install_rust
+grep -Fxq 'rustup update stable' "$log"
 
 PATH="$fixture/bin:/usr/bin:/bin"
 : >"$log"

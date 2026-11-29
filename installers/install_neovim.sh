@@ -80,6 +80,14 @@ install_neovim() {
         echo "Refusing to replace non-symlink Neovim launcher: $launcher" >&2
         return 1
     fi
+    if [[ -f "$target/.archive-sha256" && "$(<"$target/.archive-sha256")" == "$expected" &&
+          -L "$launcher" && "$(readlink "$launcher")" == "$target/bin/nvim" ]] &&
+       _neovim_is_compatible "$launcher"; then
+        export PATH="$bin_dir:$PATH"
+        hash -r 2>/dev/null || true
+        echo 'The latest Neovim nightly is already installed.'
+        return 0
+    fi
 
     work_dir=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-neovim.XXXXXX") || return 1
     archive="$work_dir/$asset"
@@ -117,7 +125,7 @@ install_neovim() {
         rm -rf "$work_dir"
         return 1
     }
-    if ! cp -a "$extracted/." "$stage/"; then
+    if ! cp -a "$extracted/." "$stage/" || ! printf '%s\n' "$expected" >"$stage/.archive-sha256"; then
         rm -rf "$work_dir" "$stage"
         return 1
     fi

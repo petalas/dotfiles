@@ -21,6 +21,9 @@ EOF
 cat >"$fixture/repo/lib/install-plan" <<'EOF'
 #!/usr/bin/env bash
 printf 'plan %s\n' "$*" >>"$UPDATE_TEST_LOG"
+if [[ "$1" == apply ]]; then
+    printf 'reconcile scope=%s rustup=%s\n' "${DOTFILES_UPD_RECONCILING:-}" "${DOTFILES_UPD_RUSTUP:-}" >>"$UPDATE_TEST_LOG"
+fi
 if [[ "$1" == prepare ]]; then
     while (($#)); do
         if [[ "$1" == --output ]]; then printf 'plan\n' >"$2"; break; fi
@@ -104,10 +107,20 @@ cat >"$fixture/repo/tools/update-ai-skills" <<'EOF'
 printf 'update-ai-skills\n' >>"$UPDATE_TEST_LOG"
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' >"$fixture/bin/npx"
+cat >"$fixture/bin/rustup" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+    --version) echo 'rustup 1.29.0' ;;
+    show) echo 'Default host: x86_64' ;;
+    'toolchain list') echo 'no installed toolchains' ;;
+    update) printf 'rustup update\n' >>"$UPDATE_TEST_LOG" ;;
+    *) exit 2 ;;
+esac
+EOF
 chmod +x "$fixture/repo/update-dotfiles" "$fixture/repo/link-dotfiles.sh" \
     "$fixture/repo/lib/install-plan" "$fixture/repo/tools/update-ai-skills" \
     "$fixture/bin/git" "$fixture/bin/gh" "$fixture/bin/pi" "$fixture/bin/omp" \
-    "$fixture/bin/bun" "$fixture/bin/npx"
+    "$fixture/bin/bun" "$fixture/bin/npx" "$fixture/bin/rustup"
 
 mkdir -p "$fixture/home/.config/nvim/.git"
 cat >"$fixture/repo/lib/nvim-sync.sh" <<'EOF'
@@ -212,6 +225,8 @@ if ! run_updater FIXTURE_CHANGED='dot/.config/obsidian/app.json README.md' FIXTU
 fi
 grep -Fq 'plan prepare --mode defaults' "$log"
 grep -Fq 'plan apply --operation reconcile' "$log"
+grep -Fxq "reconcile scope=1 rustup=$fixture/bin/rustup" "$log"
+[[ "$(grep -c '^rustup update$' "$log")" == 1 ]]
 if [[ "$OSTYPE" == linux* ]]; then
     grep -Fxq 'system upgrade' "$log"
     grep -Fxq 'gh repository' "$log"
