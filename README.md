@@ -82,6 +82,10 @@ It fast-forwards this repository, relinks managed files from the new revision, r
 
 The update runs this checkout's scripts, catalog, and installers, so it stops before pulling when any of them has uncommitted or untracked changes, and names those files. Edits under `dot/` (linked configuration that apps may write back to), `docs/`, and Markdown files never block it; `git pull --ff-only` still refuses to overwrite one that an incoming commit changes.
 
+Before the macOS Homebrew upgrades, `upd` samples one pending formula bottle from the Tsinghua, USTC, and SJTUG mirrors. It ranks successful partial downloads by throughput for that run. Set `HOMEBREW_BOTTLE_DOMAIN` to choose a source explicitly. Homebrew can fall back to GitHub when no mirror qualifies or a mirror lacks a file. Casks use the download URLs in their definitions.
+
+`upd` gives Homebrew one download queue for pending formulae and another for casks. Homebrew can fetch several packages at once within each queue. The updater then upgrades packages one at a time, and Homebrew resolves their installation dependencies. A failed prefetch is retried by the individual upgrade. Set `HOMEBREW_DOWNLOAD_CONCURRENCY=1` in the environment to skip the prefetch phase and have Homebrew download serially.
+
 The terminal shows one line per item, and a transient `Updating …` line while each item or batch runs:
 
 ```text

@@ -164,17 +164,119 @@ _homebrew_upgrade_candidates() {
     '
 }
 
+# Ask Brew to resolve the platform tag, revision and rebuild for a pending bottle.
+_homebrew_bottle_sample() {
+    local -a formula_names=()
+    local formula_name
+    while IFS= read -r formula_name; do
+        formula_names+=("$formula_name")
+    done < <(printf '%s\n' "$1" | awk -F '\t' '
+        $1 == "formula" && $2 ~ /^[[:alnum:]][[:alnum:]@_.+-]*$/ && $4 != "" && $5 != "true" {
+            print $2
+            if (++count == 8) exit
+        }')
+    ((${#formula_names[@]})) || return 0
+
+    HOMEBREW_NO_AUTO_UPDATE=1 brew ruby -e '
+        exit if Homebrew::EnvConfig.artifact_domain
+        ARGV.each do |name|
+          bottle = Formulary.factory(name).bottle
+          next unless bottle&.url&.start_with?("https://ghcr.io/v2/homebrew/core/")
+
+          puts bottle.filename.url_encode
+          break
+        rescue FormulaUnavailableError
+          next
+        end
+    ' -- "${formula_names[@]}"
+}
+
+_homebrew_probe_bottle() {
+    local domain=$1 url=$2
+    local metrics
+
+    metrics=$(LC_ALL=C curl -q --fail --silent --location --max-redirs 5 \
+        --proto '=https' --proto-redir '=https' --connect-timeout 3 --max-time 6 \
+        --range 0-1048575 --max-filesize 1048576 --output /dev/null \
+        --write-out '%{http_code} %{size_download} %{time_total}' "$url") || return 0
+    printf '%s %s\n' "$metrics" "$domain"
+}
+
+_homebrew_fastest_bottle_domain() {
+    local bottle_filename domain
+    bottle_filename=$(_homebrew_bottle_sample "$1") || return 0
+    [[ "$bottle_filename" == *.bottle.*gz ]] || return 0
+    update_report_status 'Checking Homebrew bottle mirrors...'
+    printf 'Testing Homebrew bottle sources with %s\n' "$bottle_filename" >&2
+
+    # Probe in parallel so a slow mirror adds at most one transfer deadline.
+    {
+        for domain in \
+            https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles \
+            https://mirrors.ustc.edu.cn/homebrew-bottles \
+            https://mirrors.sjtug.sjtu.edu.cn/homebrew-bottles; do
+            _homebrew_probe_bottle "$domain" "$domain/$bottle_filename" &
+        done
+        wait
+    } | LC_ALL=C awk '
+        $1 == 206 && $2 ~ /^[0-9]+$/ && $2 > 0 && $2 <= 1048576 &&
+        $3 ~ /^[0-9]+\.[0-9]+$/ && $3 > 0 {
+            rate = $2 / $3
+            if (rate > best || (rate == best && $4 < winner)) {
+                best = rate
+                winner = $4
+            }
+        }
+        END { if (winner != "") print winner }'
+}
+
+_homebrew_prefetch_upgrades() {
+    local -a formulae=() casks=()
+    local kind name installed latest pinned
+    while IFS=$'\t' read -r kind name installed latest pinned; do
+        [[ -n "$latest" && "$pinned" != true ]] || continue
+        case "$kind" in
+            formula) formulae+=("$name") ;;
+            cask) casks+=("$name") ;;
+        esac
+    done <<<"$1"
+    ((${#formulae[@]} + ${#casks[@]} > 1)) || return 0
+    [[ "${HOMEBREW_DOWNLOAD_CONCURRENCY:-}" != 1 ]] || return 0
+
+    update_report_status 'Downloading Homebrew upgrades...'
+    printf '\nPrefetching Homebrew upgrades. Individual upgrades will retry failed downloads.\n'
+    if ((${#formulae[@]})); then
+        HOMEBREW_NO_AUTO_UPDATE=1 brew fetch --formula "${formulae[@]}" </dev/null ||
+            printf 'Homebrew formula prefetch incomplete.\n' >&2
+    fi
+    if ((${#casks[@]})); then
+        HOMEBREW_NO_AUTO_UPDATE=1 brew fetch --cask "${casks[@]}" </dev/null ||
+            printf 'Homebrew cask prefetch incomplete.\n' >&2
+    fi
+    update_report_clear
+}
+
 # Upgrade each outdated entry separately so one broken package cannot hide the
 # rest, and report one result line per entry.
 homebrew_upgrade_individually() {
     local candidates kind name installed latest pinned is_docker reopen_docker
     local failed=0
+    local bottle_domain
 
     if ! candidates=$(_homebrew_upgrade_candidates); then
         _homebrew_report_failure "listing Homebrew packages"
         update_report_result failed Homebrew
         return 1
     fi
+    if [[ -z "${HOMEBREW_BOTTLE_DOMAIN:-}${HOMEBREW_ARTIFACT_DOMAIN:-}" ]]; then
+        bottle_domain=$(_homebrew_fastest_bottle_domain "$candidates")
+        if [[ -n "$bottle_domain" ]]; then
+            printf 'Selected Homebrew bottle source: %s\n' "$bottle_domain"
+            local -x HOMEBREW_BOTTLE_DOMAIN="$bottle_domain"
+        fi
+        update_report_clear
+    fi
+    _homebrew_prefetch_upgrades "$candidates"
     # Outdated records come first; keep them over the plain installed record.
     while IFS=$'\t' read -r kind name installed latest pinned; do
         [[ -n "$name" ]] || continue
