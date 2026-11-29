@@ -4,9 +4,14 @@
 dotfiles_lock_machine_run() {
     local state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles
     local lock_file=$state_dir/machine-run.lock old_umask lock_result=0
+    local inherited_identity lock_identity
 
     [[ -x /usr/bin/lockf ]] || return 0
-    if [[ /dev/fd/8 -ef "$lock_file" ]]; then
+    # Bash and Zsh resolve /dev/fd differently. Stat the inherited descriptor
+    # directly by passing it to stat as standard input.
+    if inherited_identity=$({ /usr/bin/stat -f '%d:%i' <&8; } 2>/dev/null) &&
+       lock_identity=$(/usr/bin/stat -L -f '%d:%i' "$lock_file" 2>/dev/null) &&
+       [[ "$inherited_identity" == "$lock_identity" ]]; then
         /usr/bin/lockf -s -t 0 8
         return $?
     fi

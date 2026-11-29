@@ -249,6 +249,26 @@ done
 grep -Fxq 'brew "vendor/tap/missing", trusted: true' "$package_log"
 if grep -Fxq 'brew "present"' "$package_log"; then exit 1; fi
 
+if [[ "$OSTYPE" == darwin* && -x /usr/bin/lockf ]]; then
+    zsh_bin=$(command -v zsh)
+    # Keep Zsh alive while the real Bash engine reconciles with its inherited lock.
+    if PATH="$package_bin:/usr/bin:/bin" PACKAGE_BATCH_LOG="$package_log" \
+        PACKAGE_BREW_REGISTRATIONS="$fixture/brew-registrations" XDG_STATE_HOME="$fixture/brew-state" \
+        DOTFILES_CATALOG_DIR="$brew_catalog" DOTFILES_INSTALL_PLAN_TRUSTED_TEST_PLAN=1 \
+        "$zsh_bin" -fc '
+            source "$1/lib/machine-run-lock.sh" || exit 1
+            dotfiles_lock_machine_run || exit $?
+            "$1/lib/install-plan" apply --operation reconcile --plan "$2"
+            result=$?
+            exit "$result"
+        ' zsh "$repo_dir" "$fixture/brew-plan" >"$fixture/brew-zsh.out" 2>"$fixture/brew-zsh.err"; then
+        grep -Fxq 'succeeded: step dependencies' "$fixture/brew-zsh.out"
+    else
+        cat "$fixture/brew-zsh.err" >&2
+        exit 1
+    fi
+fi
+
 # A successful direct installer may claim custody when it demonstrably changes
 # a pre-existing command. A no-op over an unreceipted command still may not.
 mkdir -p "$fixture/receipt-bin"
