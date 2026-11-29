@@ -226,6 +226,8 @@ cat >"$package_bin/brew" <<'EOF'
 printf 'brew %s\n' "$*" >>"$PACKAGE_BATCH_LOG"
 case "$*" in
     'list --formula --full-name') cat "$PACKAGE_BREW_REGISTRATIONS" ;;
+    'list --formula present'|'list --formula missing') : ;;
+    'info --json=v2 vendor/tap/missing') printf '{ "full_name": "vendor/tap/missing" }\n' ;;
     'list --cask --full-name'|tap|update) : ;;
     'bundle --no-upgrade --file='*)
         cat "${3#--file=}" >>"$PACKAGE_BATCH_LOG"
@@ -267,6 +269,35 @@ if [[ "$OSTYPE" == darwin* && -x /usr/bin/lockf ]]; then
         cat "$fixture/brew-zsh.err" >&2
         exit 1
     fi
+
+    # The real macOS locale provider is read-only but invalidates the snapshot
+    # like every direct installer. Subsequent Brew applications verify in bulk.
+    printf '40\tfoundation\tFoundation\ton\n' >>"$brew_catalog/groups.tsv"
+    printf 'foundation.locale\tfoundation\tLocale support\trequired\n' >>"$brew_catalog/applications.tsv"
+    printf '%s\n' $'foundation.locale\tprovided\tpayload\tprovided\tlocale' \
+        $'foundation.locale\tprovided\teffect\tinstaller\tlocale' >>"$brew_catalog/platforms/macos.tsv"
+    awk -F '\t' '
+        $1 == "step" {
+            print
+            print "app\tfoundation.locale\ton\trequired\tfoundation\tLocale support"
+            next
+        }
+        $1 == "action" && !inserted++ {
+            print "action\tfoundation.locale\tprovided\tlocale"
+            print "action\tfoundation.locale\tinstaller\tlocale"
+        }
+        { print }
+    ' "$fixture/brew-plan" >"$fixture/brew-verification-plan"
+    : >"$package_log"
+    PATH="$package_bin:/usr/bin:/bin" PACKAGE_BATCH_LOG="$package_log" \
+        PACKAGE_BREW_REGISTRATIONS="$fixture/brew-registrations" XDG_STATE_HOME="$fixture/brew-state" \
+        DOTFILES_CATALOG_DIR="$brew_catalog" \
+        "$repo_dir/lib/install-plan" apply --operation reconcile --plan "$fixture/brew-verification-plan" \
+        >"$fixture/brew-verification.out" 2>"$fixture/brew-verification.err"
+    grep -Fxq 'succeeded: development.present' "$fixture/brew-verification.out"
+    grep -Fxq 'succeeded: development.missing' "$fixture/brew-verification.out"
+    [[ $(grep -c '^brew list --formula --full-name$' "$package_log") == 2 ]]
+    if grep -Eq '^brew (list --formula (present|missing)|info |bundle )' "$package_log"; then exit 1; fi
 fi
 
 # A successful direct installer may claim custody when it demonstrably changes

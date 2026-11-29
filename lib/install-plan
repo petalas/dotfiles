@@ -998,6 +998,7 @@ versioned_application_label() {
 refresh_apply_brew_inventory() {
     local formulae casks taps
     apply_brew_inventory_ready=0
+    apply_brew_inventory_dirty=0
     [[ "$apply_os" == macos && -z "${DOTFILES_INSTALL_PLAN_ADAPTER:-}" ]] || return 0
     command -v brew >/dev/null 2>&1 || return 0
     formulae=$(HOMEBREW_NO_AUTO_UPDATE=1 brew list --formula --full-name 2>/dev/null) || return 0
@@ -1007,6 +1008,19 @@ refresh_apply_brew_inventory() {
     apply_brew_casks=$'\n'"$casks"$'\n'
     apply_brew_taps=$'\n'"$taps"$'\n'
     apply_brew_inventory_ready=1
+}
+
+refresh_brew_inventory_for_verification() {
+    local id=$1 index
+    [[ "$apply_brew_inventory_dirty" == 1 ]] || return 0
+    for index in "${!apply_action_apps[@]}"; do
+        [[ "${apply_action_apps[$index]}" == "$id" ]] || continue
+        case "${apply_action_kinds[$index]}" in
+            brew-formula|brew-cask)
+                refresh_apply_brew_inventory
+                return ;;
+        esac
+    done
 }
 
 apply_brew_registration_known() {
@@ -2309,7 +2323,8 @@ execute_plan_app() {
             case "${apply_action_kinds[$action_index]}" in
                 installer|brew-tap|brew-formula|brew-cask)
                     # Direct providers can invoke Brew internally.
-                    apply_brew_inventory_ready=0 ;;
+                    apply_brew_inventory_ready=0
+                    apply_brew_inventory_dirty=1 ;;
             esac
             unset _INSTALL_PLAN_CURRENT_ACTION_INDEX
             if [[ "$adapter_failed" == 1 ]]; then
@@ -2340,6 +2355,7 @@ execute_plan_app() {
     if [[ "$had_failure" == 1 ]]; then settle_app_operation "$index" failed; return 1; fi
     start_registered_operation "verify:$index"
     if [[ "${DOTFILES_INSTALL_PLAN_TRUSTED_TEST_PLAN:-0}" != 1 ]]; then
+        refresh_brew_inventory_for_verification "$id"
         result=$(inspect_app_by_id "$apply_os" "$id" | head -n 1)
         IFS=$'\t' read -r _ _ _ presence custody _ <<<"$result"
         report_observation_apps+=("$id"); report_observation_presence+=("$presence"); report_observation_custody+=("$custody")
@@ -2585,7 +2601,8 @@ write_run_report() {
 apply_plan() {
     local operation='' plan='' approval='' report='' index step_id step_failed=0 app_index action_index interrupted=0
     local step_action_failed dependency_failed
-    local apply_brew_inventory_ready=0 apply_brew_formulae='' apply_brew_casks='' apply_brew_taps=''
+    local apply_brew_inventory_ready=0 apply_brew_inventory_dirty=0
+    local apply_brew_formulae='' apply_brew_casks='' apply_brew_taps=''
     shift
     while (($#)); do
         case "$1" in
