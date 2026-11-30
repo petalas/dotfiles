@@ -37,6 +37,7 @@ macos	languages.kotlin	brew-formula	kotlin
 macos	languages.java	brew-formula	openjdk
 macos	languages.python	brew-formula	python@3.14
 macos	languages.python	brew-formula	python-setuptools
+macos	languages.openpyxl	installer	openpyxl
 macos	languages.uv	brew-formula	uv
 macos	media.ffmpeg	brew-formula	ffmpeg
 macos	media.imagemagick	brew-formula	imagemagick
@@ -132,6 +133,7 @@ ubuntu	productivity.pass	apt-package	pass
 ubuntu	cli.procs	apt-package	procs
 ubuntu	languages.python	apt-package	python3
 ubuntu	languages.python	apt-package	python3-venv
+ubuntu	languages.openpyxl	apt-package	python3-openpyxl
 ubuntu	cli.ripgrep	apt-package	ripgrep
 ubuntu	development.shellcheck	apt-package	shellcheck
 ubuntu	development.sshpass	apt-package	sshpass
@@ -186,6 +188,7 @@ debian	productivity.pass	apt-package	pass
 debian	cli.procs	apt-package	procs
 debian	languages.python	apt-package	python3
 debian	languages.python	apt-package	python3-venv
+debian	languages.openpyxl	apt-package	python3-openpyxl
 debian	cli.ripgrep	apt-package	ripgrep
 debian	development.shellcheck	apt-package	shellcheck
 debian	development.sshpass	apt-package	sshpass
@@ -264,6 +267,7 @@ arch	media.poppler	pacman-package	poppler
 arch	cli.procs	pacman-package	procs
 arch	languages.python	pacman-package	python
 arch	languages.python	pacman-package	python-virtualenv
+arch	languages.openpyxl	pacman-package	python-openpyxl
 arch	cli.ripgrep	pacman-package	ripgrep
 arch	development.shellcheck	pacman-package	shellcheck
 arch	development.sshpass	pacman-package	sshpass

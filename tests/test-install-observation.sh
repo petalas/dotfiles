@@ -173,4 +173,62 @@ PATH="$fixture/brew-bin:$PATH" XDG_STATE_HOME="$fixture/brew-state" DOTFILES_CAT
 grep -Fxq 'succeeded: mobile.applesimutils' "$fixture/brew-apply.out"
 grep -Fxq 'succeeded: mobile.shared-cask' "$fixture/brew-apply.out"
 
+# Library installers have no executable, so presence and version come from
+# the module that the isolated python3 interpreter imports.
+python_catalog="$fixture/python-catalog"
+mkdir -p "$python_catalog/platforms" "$fixture/python-bin"
+cp "$brew_catalog/steps.tsv" "$python_catalog/steps.tsv"
+printf '10\tlanguages\tLanguages\ton\n' >"$python_catalog/groups.tsv"
+printf 'languages.openpyxl\tlanguages\topenpyxl\ton\n' >"$python_catalog/applications.tsv"
+printf 'languages.openpyxl\tdirect\tpayload\tinstaller\topenpyxl\n' >"$python_catalog/platforms/macos.tsv"
+: >"$python_catalog/removals.tsv"
+cat >"$fixture/python-bin/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" != -I || "$OPENPYXL_IMPORTABLE" != 1 ]]; then exit 1; fi
+case "$3" in
+    'import openpyxl') exit 0 ;;
+    'import openpyxl; print(openpyxl.__version__)') printf '3.1.5\n' ;;
+    *) exit 1 ;;
+esac
+EOF
+chmod +x "$fixture/python-bin/python3"
+OPENPYXL_IMPORTABLE=1 PATH="$fixture/python-bin:$PATH" DOTFILES_CATALOG_DIR="$python_catalog" \
+    "$repo_dir/lib/install-plan" inspect --os macos --output "$fixture/python-present.tsv"
+grep -Fxq $'observation\tlanguages.openpyxl\tavailable\tpresent\tunverified\toptional\tdisabled\tdisabled\tlanguages\topenpyxl (3.1.5)\topenpyxl is importable by python3 -I' \
+    "$fixture/python-present.tsv"
+OPENPYXL_IMPORTABLE=0 PATH="$fixture/python-bin:$PATH" DOTFILES_CATALOG_DIR="$python_catalog" \
+    "$repo_dir/lib/install-plan" inspect --os macos --output "$fixture/python-absent.tsv"
+grep -Fxq $'observation\tlanguages.openpyxl\tavailable\tabsent\tunverified\toptional\tdisabled\tdisabled\tlanguages\topenpyxl\topenpyxl is not importable by python3 -I' \
+    "$fixture/python-absent.tsv"
+
+# A catalog remover makes the unreceipted library removable by force.
+printf 'macos\tlanguages.openpyxl\tinstaller\topenpyxl\n' >"$python_catalog/removals.tsv"
+OPENPYXL_IMPORTABLE=1 PATH="$fixture/python-bin:$PATH" DOTFILES_CATALOG_DIR="$python_catalog" \
+    "$repo_dir/lib/install-plan" inspect --os macos --output "$fixture/python-removable.tsv"
+grep -Fxq $'observation\tlanguages.openpyxl\tavailable\tpresent\tunverified\toptional\tdisabled\tenabled\tlanguages\topenpyxl (3.1.5)\topenpyxl is importable by python3 -I' \
+    "$fixture/python-removable.tsv"
+# The force removal dispatches to the installer's remove_openpyxl function.
+mkdir -p "$fixture/python-state-bin"
+cat >"$fixture/python-state-bin/python3" <<'EOF2'
+#!/usr/bin/env bash
+if [[ "$*" == "-I -c import openpyxl" ]]; then [[ "$(cat "$OPENPYXL_STATE")" == importable ]]; exit; fi
+if [[ "${1:-} ${2:-}" == "-m pip" ]]; then
+    printf 'pip %s\n' "${*:3}" >>"$OPENPYXL_LOG"; printf 'missing\n' >"$OPENPYXL_STATE"; exit 0
+fi
+exit 2
+EOF2
+chmod +x "$fixture/python-state-bin/python3"
+printf 'format\t2\nos\tmacos\nstep\tdependencies\ton\t10\tInstall dependencies\napp\tlanguages.openpyxl\tremove\toptional\tlanguages\topenpyxl\tpresent\tunverified\nremoval\tlanguages.openpyxl\tforce\tinstaller\topenpyxl\t\n' \
+    >"$fixture/python-removal.plan"
+printf 'importable\n' >"$fixture/openpyxl-state"; : >"$fixture/openpyxl-log"
+OPENPYXL_STATE="$fixture/openpyxl-state" OPENPYXL_LOG="$fixture/openpyxl-log" DOTFILES_OS_OVERRIDE=macos \
+    PATH="$fixture/python-state-bin:$PATH" DOTFILES_CATALOG_DIR="$python_catalog" DOTFILES_INSTALL_PLAN_TRUSTED_TEST_PLAN=1 \
+    "$repo_dir/lib/install-plan" execute --operation install --plan "$fixture/python-removal.plan" \
+    --report "$fixture/python-removal-report.tsv" >/dev/null 2>&1
+grep -Fxq 'pip uninstall --yes --break-system-packages --disable-pip-version-check openpyxl' "$fixture/openpyxl-log"
+[[ $(cat "$fixture/openpyxl-state") == missing ]]
+printf 'macos\tlanguages.openpyxl\tinstaller\t../openpyxl\n' >"$python_catalog/removals.tsv"
+if DOTFILES_CATALOG_DIR="$python_catalog" "$repo_dir/lib/install-plan" inspect --os macos \
+    --output "$fixture/python-invalid.tsv" 2>/dev/null; then exit 1; fi
+
 printf 'Application observation, version, update, and receipt contract tests passed.\n'

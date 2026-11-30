@@ -266,4 +266,57 @@ download_file() { printf '%s' "$TLA_DOWNLOAD_BODY" >"$2"; }
 install_tla2tools >/dev/null
 [[ $(cat "$tla_jar") == pinned-jar ]]
 
+# openpyxl installs into the active interpreter only when `python3 -I` cannot
+# import it, and fails when the isolated import still fails afterwards.
+mkdir -p "$fixture/python-bin"
+cat >"$fixture/python-bin/python3" <<'EOF'
+#!/usr/bin/env bash
+state="$OPENPYXL_TEST_STATE"
+if [[ "$*" == "-I -c import openpyxl" ]]; then
+    if [[ "$(cat "$state")" == importable ]]; then exit 0; fi
+    exit 1
+fi
+if [[ "${1:-} ${2:-}" == "-m pip" ]]; then
+    shift 2
+    printf 'pip %s\n' "$*" >>"$MANAGED_TOOLCHAIN_TEST_LOG"
+    if [[ "$1" == uninstall ]]; then
+        [[ "$OPENPYXL_PIP_RESULT" == importable ]] || printf 'missing\n' >"$state"
+    elif [[ "$OPENPYXL_PIP_RESULT" == importable ]]; then printf 'importable\n' >"$state"; fi
+    exit 0
+fi
+printf 'unexpected python3 %s\n' "$*" >&2
+exit 2
+EOF
+chmod +x "$fixture/python-bin/python3"
+export OPENPYXL_TEST_STATE="$fixture/openpyxl-state"
+openpyxl_path=$PATH
+PATH="$fixture/python-bin:$PATH"
+DOTFILES_OS_OVERRIDE=macos
+: >"$log"
+printf 'importable\n' >"$OPENPYXL_TEST_STATE"
+install_openpyxl
+if grep -q '^pip ' "$log"; then exit 1; fi
+printf 'missing\n' >"$OPENPYXL_TEST_STATE"
+OPENPYXL_PIP_RESULT=importable install_openpyxl >/dev/null
+grep -Fxq 'pip install --break-system-packages --disable-pip-version-check openpyxl' "$log"
+if grep -q -- '--user' "$log"; then exit 1; fi
+printf 'missing\n' >"$OPENPYXL_TEST_STATE"
+if OPENPYXL_PIP_RESULT=missing install_openpyxl >/dev/null 2>&1; then exit 1; fi
+# Removal uninstalls only while the isolated import works, and fails when the
+# module is still importable afterwards.
+: >"$log"
+printf 'missing\n' >"$OPENPYXL_TEST_STATE"
+remove_openpyxl
+if grep -q '^pip ' "$log"; then exit 1; fi
+printf 'importable\n' >"$OPENPYXL_TEST_STATE"
+OPENPYXL_PIP_RESULT=missing remove_openpyxl >/dev/null
+grep -Fxq 'pip uninstall --yes --break-system-packages --disable-pip-version-check openpyxl' "$log"
+[[ $(cat "$OPENPYXL_TEST_STATE") == missing ]]
+printf 'importable\n' >"$OPENPYXL_TEST_STATE"
+if OPENPYXL_PIP_RESULT=importable remove_openpyxl >/dev/null 2>&1; then exit 1; fi
+DOTFILES_OS_OVERRIDE=debian
+if install_openpyxl 2>/dev/null; then exit 1; fi
+if remove_openpyxl 2>/dev/null; then exit 1; fi
+PATH=$openpyxl_path
+
 printf 'Managed toolchain installer tests passed.\n'

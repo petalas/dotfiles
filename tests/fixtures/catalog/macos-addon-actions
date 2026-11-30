@@ -18,6 +18,7 @@ languages.java	direct	payload	installer	java
 languages.kotlin	direct	payload	installer	kotlin
 languages.maven	direct	payload	installer	maven
 languages.node	direct	payload	installer	node
+languages.openpyxl	direct	payload	installer	openpyxl
 languages.rust	direct	payload	installer	rust
 languages.typescript	npm	payload	npm-package	typescript
 languages.typescript	npm	payload	npm-package	typescript-language-server

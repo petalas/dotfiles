@@ -49,6 +49,7 @@ productivity.pass	apt	payload	apt-package	pass
 cli.procs	apt	payload	apt-package	procs
 languages.python	apt	payload	apt-package	python3
 languages.python	apt	payload	apt-package	python3-venv
+languages.openpyxl	apt	payload	apt-package	python3-openpyxl
 cli.ripgrep	apt	payload	apt-package	ripgrep
 development.shellcheck	apt	payload	apt-package	shellcheck
 development.sshpass	apt	payload	apt-package	sshpass

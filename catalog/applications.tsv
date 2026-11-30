@@ -60,6 +60,7 @@ languages.maven	languages	Maven	on	languages.java
 languages.luarocks	languages	LuaRocks	on
 languages.python	languages	Python	on
 languages.uv	languages	uv	on	languages.python
+languages.openpyxl	languages	openpyxl (Python xlsx library)	on	languages.python
 languages.typescript	languages	TypeScript and language server	on	languages.node
 editors.neovim	editors	Neovim	on
 editors.dbeaver	editors	DBeaver	on

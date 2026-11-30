@@ -64,6 +64,7 @@ media.poppler	pacman	payload	pacman-package	poppler
 cli.procs	pacman	payload	pacman-package	procs
 languages.python	pacman	payload	pacman-package	python
 languages.python	pacman	payload	pacman-package	python-virtualenv
+languages.openpyxl	pacman	payload	pacman-package	python-openpyxl
 cli.ripgrep	pacman	payload	pacman-package	ripgrep
 development.shellcheck	pacman	payload	pacman-package	shellcheck
 development.sshpass	pacman	payload	pacman-package	sshpass

@@ -49,6 +49,7 @@ pkgconf
 poppler
 procs
 python
+python-openpyxl
 python-virtualenv
 ripgrep
 rsync

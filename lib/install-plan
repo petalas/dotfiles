@@ -161,9 +161,12 @@ load_catalog() {
             case "$removal_os" in macos|ubuntu|debian|arch) ;; *) fail "invalid removal platform: $removal_os" ;; esac
             find_value_index "$id" "${app_ids[@]}" >/dev/null 2>&1 || fail "unknown removal application: $id"
             case "$removal_method" in
-                apt-package|pacman-package|brew-formula|brew-cask|npm-package|cargo-package|ai-skill|path|payload-tree|service|managed-file|alias|retain|retain-effect) ;;
+                apt-package|pacman-package|brew-formula|brew-cask|npm-package|cargo-package|ai-skill|installer|path|payload-tree|service|managed-file|alias|retain|retain-effect) ;;
                 *) fail "unsupported removal method $removal_method for $id" ;;
             esac
+            if [[ "$removal_method" == installer && ! "$removal_target" =~ ^[a-z0-9_]+$ ]]; then
+                fail "invalid installer removal target for $id: $removal_target"
+            fi
             if [[ "$removal_method" == path || "$removal_method" == payload-tree || "$removal_method" == managed-file || "$removal_method" == alias || "$removal_method" == retain ]]; then
                 case "$removal_target" in
                     /*|\~/*) ;;
@@ -596,6 +599,15 @@ installer_probe_command() {
     esac
 }
 
+# Library installers have no executable to probe with command -v. Observe
+# them through the module the isolated (-I) python3 interpreter imports.
+installer_python_module() {
+    case "$1" in
+        openpyxl) echo openpyxl ;;
+        *) return 1 ;;
+    esac
+}
+
 installer_receipt_package() {
     local os=$1 installer=$2
     case "$os:$installer" in
@@ -850,7 +862,7 @@ sanitize_version() {
 }
 
 real_action_version() {
-    local os=$1 app=$2 kind=$3 value=$4 option=$5 installed='' latest='' status=unknown target package output
+    local os=$1 app=$2 kind=$3 value=$4 option=$5 installed='' latest='' status=unknown target package output module
     case "$kind" in
         apt-package)
             installed=$(inventory_lookup "$version_inventory_dir/apt-installed" "$value" 2>/dev/null || true)
@@ -883,6 +895,8 @@ real_action_version() {
                     installed=$(inventory_lookup "$version_inventory_dir/apt-installed" "$package" 2>/dev/null || true)
                     latest=$(inventory_lookup "$version_inventory_dir/apt-updates" "$package" 2>/dev/null || true)
                     inventory_known apt-updates && status=current
+                elif module=$(installer_python_module "$value"); then
+                    installed=$(python3 -I -c "import $module; print($module.__version__)" 2>/dev/null || true)
                 elif target=$(command -v "$(installer_probe_command "$value")" 2>/dev/null); then
                     output=$(installer_receipt_version "$os" "$value" "$target")
                     [[ "$output" == unknown ]] || installed=$output
@@ -1048,7 +1062,7 @@ homebrew_registration_exists() {
 }
 
 inspect_real_action() {
-    local kind=$1 value=$2 option=$3 binary
+    local kind=$1 value=$2 option=$3 binary module
     case "$kind" in
         provided) printf 'present\tprovided\t%s is provided externally\n' "$value" ;;
         apt-package)
@@ -1098,6 +1112,12 @@ inspect_real_action() {
                 printf 'absent\tunverified\t%s is not installed from %s\n' "$option" "$value"
             fi ;;
         installer)
+            if module=$(installer_python_module "$value"); then
+                if python3 -I -c "import $module" >/dev/null 2>&1; then
+                    printf 'present\tunverified\t%s is importable by python3 -I\n' "$module"
+                else printf 'absent\tunverified\t%s is not importable by python3 -I\n' "$module"; fi
+                return 0
+            fi
             binary=$(installer_probe_command "$value")
             if command -v "$binary" >/dev/null 2>&1; then
                 printf 'present\tunverified\t%s was found without a validated receipt\n' "$binary"
@@ -1727,6 +1747,12 @@ run_real_adapter() {
             brew-cask) brew uninstall --cask "$value"; return ;;
             npm-package) npm uninstall --global "$value" </dev/null; return ;;
             cargo-package) cargo uninstall "$value" </dev/null; return ;;
+            installer)
+                # Force-only: a catalog removal row names an installer whose
+                # remove_<name> function undoes what install_<name> did.
+                ensure_installers_loaded
+                declare -F "remove_$value" >/dev/null || { echo "Missing remover: remove_$value" >&2; return 1; }
+                "remove_$value" </dev/null; return ;;
             ai-skill)
                 remove_ai_skill_global "$option" || return 1
                 prune_ai_skill_links; return ;;
