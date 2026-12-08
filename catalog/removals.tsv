@@ -21,6 +21,7 @@ macos	cli.fzf	brew-formula	fzf
 macos	cli.procs	brew-formula	procs
 macos	cli.sevenzip	brew-formula	sevenzip
 macos	cli.xh	brew-formula	xh
+macos	development.duck	brew-formula	duck
 macos	development.gh	brew-formula	gh
 macos	development.git-delta	brew-formula	git-delta
 macos	development.glab	brew-formula	glab
@@ -31,6 +32,7 @@ macos	languages.luarocks	brew-formula	luarocks
 macos	desktop.mas	brew-formula	mas
 macos	editors.neovim	brew-formula	neovim
 macos	development.shellcheck	brew-formula	shellcheck
+macos	development.sshpass	brew-formula	sshpass
 macos	languages.elixir	brew-formula	elixir
 macos	languages.gradle	brew-formula	gradle
 macos	languages.kotlin	brew-formula	kotlin

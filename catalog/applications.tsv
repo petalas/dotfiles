@@ -36,6 +36,7 @@ cli.watch	cli	watch	on
 cli.xclip	cli	xclip	on
 cli.xh	cli	xh	on
 cli.yazi	cli	Yazi	on	languages.rust
+development.duck	development	Cyberduck CLI	on
 development.gh	development	GitHub CLI	on
 development.glab	development	GitLab CLI	on
 development.git-delta	development	git-delta	on

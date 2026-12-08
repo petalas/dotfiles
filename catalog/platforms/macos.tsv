@@ -33,6 +33,7 @@ cli.procs	brew	payload	brew-formula	procs
 cli.sevenzip	brew	payload	brew-formula	sevenzip
 cli.xh	brew	payload	brew-formula	xh
 foundation.build	brew	payload	brew-formula	cmake
+development.duck	brew	payload	brew-formula	duck
 development.gh	brew	payload	brew-formula	gh
 development.git-delta	brew	payload	brew-formula	git-delta
 development.glab	brew	payload	brew-formula	glab
@@ -43,6 +44,7 @@ development.lazygit	brew	payload	brew-formula	lazygit
 languages.luarocks	brew	payload	brew-formula	luarocks
 desktop.mas	brew	payload	brew-formula	mas
 development.shellcheck	brew	payload	brew-formula	shellcheck
+development.sshpass	brew	payload	brew-formula	sshpass
 languages.elixir	brew	payload	brew-formula	elixir
 languages.gradle	direct	payload	installer	gradle
 languages.kotlin	direct	payload	installer	kotlin
