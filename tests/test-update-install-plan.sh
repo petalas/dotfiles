@@ -23,6 +23,11 @@ cat >"$fixture/repo/lib/install-plan" <<'EOF'
 printf 'plan %s\n' "$*" >>"$UPDATE_TEST_LOG"
 if [[ "$1" == apply ]]; then
     printf 'reconcile scope=%s rustup=%s\n' "${DOTFILES_UPD_RECONCILING:-}" "${DOTFILES_UPD_RUSTUP:-}" >>"$UPDATE_TEST_LOG"
+    # The Node installer changes the default on disk and PATH only in Bash.
+    printf 'v26.15.1\n' >"$NVM_DIR/default"
+    if [[ ${6:-} == --report ]]; then
+        printf 'format\t1\nresult\tlanguages.node\tsucceeded\n' >"$7"
+    fi
 fi
 if [[ "$1" == prepare ]]; then
     while (($#)); do
@@ -43,6 +48,7 @@ linux_github_cli_prepare_repository() {
     printf 'gh repository\n' >>"$UPDATE_TEST_LOG"
     [[ "${GH_REPOSITORY_FAIL:-0}" == 0 ]]
 }
+linux_packages_versions() { printf 'fixture-package\t1.0\t1\n'; }
 linux_packages_upgrade() { printf 'system upgrade\n' >>"$UPDATE_TEST_LOG"; }
 EOF
 cat >"$fixture/repo/lib/platform.sh" <<'EOF'
@@ -68,6 +74,31 @@ cat >"$fixture/bin/gh" <<'EOF'
 [[ "${GH_TEST_MODE:-authenticated}" != no-auth ]] || exit 1
 printf 'fixture-github-token\n'
 EOF
+# Never source the host's nvm or run its global npm updates.
+export NVM_DIR="$fixture/home/.nvm"
+unset NVM_BIN NVM_INC
+for version in v26.15.0 v26.15.1; do
+    node_bin="$NVM_DIR/versions/node/$version/bin"
+    mkdir -p "$node_bin"
+    printf '#!/bin/sh\necho %s\n' "$version" >"$node_bin/node"
+    chmod +x "$node_bin/node"
+done
+cat >"$NVM_DIR/nvm.sh" <<'EOF'
+nvm() {
+    [[ $1 == use && ${*: -1} == default && ${NODE_USE_FAIL:-0} == 0 ]] || return 3
+    export NVM_BIN="$NVM_DIR/versions/node/$(<"$NVM_DIR/default")/bin"
+    export PATH="$NVM_BIN:$PATH"
+}
+EOF
+cat >"$fixture/bin/npm" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+    ls) echo '{}' ;;
+    outdated) printf 'npm under %s\n' "$(node --version)" >>"$UPDATE_TEST_LOG" ;;
+    *) exit 2 ;;
+esac
+EOF
+chmod +x "$fixture/bin/npm"
 cat >"$fixture/bin/pi" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
@@ -107,6 +138,7 @@ cat >"$fixture/repo/tools/update-ai-skills" <<'EOF'
 printf 'update-ai-skills\n' >>"$UPDATE_TEST_LOG"
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' >"$fixture/bin/npx"
+ln -s npx "$fixture/bin/tldr"
 cat >"$fixture/bin/rustup" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
@@ -212,7 +244,7 @@ zsh_bin=$(command -v zsh)
 run_updater() {
     env -u GITHUB_TOKEN -u GITHUB_ACCESS_TOKEN -u GH_TOKEN \
         DOTFILES_DIR="$fixture/repo" HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/.config" \
-        SDKMAN_DIR="$fixture/home/.sdkman" PATH="$fixture/bin:/bin:/usr/bin" \
+        SDKMAN_DIR="$fixture/home/.sdkman" PATH="$NVM_DIR/versions/node/v26.15.0/bin:$fixture/bin:/bin:/usr/bin" \
         VP_HOME="$fixture/home/unmanaged-vite-plus" VP_NODE_MANAGER=yes VP_PM_MANAGER=yes CI=false "$@" \
         "$zsh_bin" "$fixture/repo/update-dotfiles"
 }
@@ -239,6 +271,8 @@ fi
 [[ "$(grep -c '^plan apply ' "$log")" == 1 ]]
 grep -Fxq 'bun upgrade' "$log"
 grep -Fxq 'pi update --all' "$log"
+grep -Fxq 'npm under v26.15.1' "$log"
+grep -Fxq 'Upgraded node 26.15.0 ==> 26.15.1' "$fixture/out"
 if grep -Fq 'omp ' "$log"; then
     echo 'Updater invoked the retired OMP command.' >&2
     exit 1
@@ -348,6 +382,8 @@ if run_updater PLAN_APPLY_FAIL=1 NVIM_SYNC_FAIL=1 UPDATE_TEST_LOG="$fixture/fail
 fi
 failure_log="$failure_state/dotfiles/latest-update.log"
 grep -Fq 'fixture reconciliation detail' "$failure_log"
+# A failed Yazi update must not leave npm on the previous Node.
+grep -Fxq 'npm under v26.15.1' "$fixture/failure-commands.log"
 grep -Fxq 'Failed: selected reconciliation, neovim config, Yazi packages' "$fixture/failure-out"
 grep -Fxq 'selected reconciliation ==> failed to update' "$fixture/failure-out"
 grep -Fxq 'neovim config aaaaaaa ==> failed to update' "$fixture/failure-out"
@@ -395,6 +431,31 @@ if [[ "$OSTYPE" == linux* ]]; then
     grep -Fq 'Failed: GitHub CLI repository' "$fixture/gh-failure-out"
     grep -Fxq 'system upgrade' "$fixture/gh-failure.log"
     grep -Fxq 'pi update --all' "$fixture/gh-failure.log"
+fi
+
+# Exercise both Zsh processes. An old terminal can still be on the previous
+# patch even if a prior update already installed the new default.
+env -u GITHUB_TOKEN -u GITHUB_ACCESS_TOKEN -u GH_TOKEN \
+    DOTFILES_DIR="$fixture/repo" HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/.config" \
+    PATH="$NVM_DIR/versions/node/v26.15.0/bin:$fixture/bin:/bin:/usr/bin" \
+    UPDATE_TEST_LOG="$fixture/shell.log" XDG_STATE_HOME="$fixture/shell-state" \
+    "$zsh_bin" -dfc '
+        source "$1"
+        [[ $(node -v) == v26.15.0 ]] || exit 1
+        # A preflight failure must return nonzero without switching the shell.
+        FIXTURE_CHANGED=update-dotfiles upd && exit 1
+        [[ $(node -v) == v26.15.0 ]] || exit 1
+        NODE_USE_FAIL=1 upd && exit 1
+        [[ $(node -v) == v26.15.0 ]] || exit 1
+        upd || exit 1
+        [[ $(node -v) == v26.15.1 ]] || exit 1
+        upd && [[ $(node -v) == v26.15.1 ]]
+    ' zsh "$repo_dir/dot/zshrc" >"$fixture/shell-out" 2>"$fixture/shell-err"
+grep -Fxq 'node 26.15.0 ==> failed to update' "$fixture/shell-out"
+grep -Fxq 'node 26.15.1 ==> already latest' "$fixture/shell-out"
+if grep -Fxq 'npm under v26.15.0' "$fixture/shell.log"; then
+    echo 'Updater ran npm on the old runtime after Node activation failed.' >&2
+    exit 1
 fi
 
 # Exercise the actual macOS branch on either host. Only this fixture invocation

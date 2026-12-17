@@ -208,6 +208,26 @@ update_pnpm_globals() {
   update_batch "pnpm global packages" pnpm_versions pnpm_update_latest
 }
 
+node_versions() {
+  local version
+  # A missing or broken inherited Node must not prevent activation.
+  version=$(node --version 2>/dev/null) || return 0
+  printf 'node\t%s\t1\n' "${version#v}"
+}
+
+# The Bash plan installs the latest LTS and updates nvm's default, but its
+# PATH changes cannot reach this Zsh process or the tools it runs next.
+activate_node() {
+  export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
+  source "$NVM_DIR/nvm.sh" --no-use || return 1
+  nvm use --silent default || { print -u2 "Could not activate nvm's default Node."; return 1; }
+  if [[ ${commands[node]:-} != "$NVM_BIN/node" ]]; then
+    print -u2 "Expected $NVM_BIN/node, found ${commands[node]:-no node on PATH}."
+    return 1
+  fi
+  node --version
+}
+
 # Pi owns its own package; npm reports every other global package.
 npm_versions() {
   local listing
@@ -324,21 +344,29 @@ if [[ $OSTYPE == darwin* ]] && (( $+commands[brew] )); then
   run_step "Homebrew metadata" refresh_homebrew_before_reconciliation
 fi
 
+reconcile_selected() {
+  local -x DOTFILES_UPD_RECONCILING=1 DOTFILES_UPD_RUSTUP="${commands[rustup]:-}"
+  if (( brew_refresh_attempted )); then
+    local -x DOTFILES_UPD_OWNS_BREW_REFRESH=1 HOMEBREW_NO_AUTO_UPDATE=1
+  fi
+  "$plan_engine" apply --operation reconcile --plan "$resolved_plan" --report "$reconcile_report"
+}
+
 plan_engine=$DOTFILES_ROOT/lib/install-plan
-resolved_plan=$(mktemp "${TMPDIR:-/tmp}/dotfiles-update-plan.XXXXXX")
-export DOTFILES_UPDATE_FAILURES_FILE
-DOTFILES_UPDATE_FAILURES_FILE=$(mktemp "${TMPDIR:-/tmp}/dotfiles-update-failures.XXXXXX") || exit 1
-trap 'rm -f -- "$resolved_plan" "$DOTFILES_UPDATE_FAILURES_FILE"' EXIT
+update_dir=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-update.XXXXXX") || abort 'Cannot create update directory.'
+readonly update_dir
+trap 'rm -rf -- "$update_dir"' EXIT
+resolved_plan=$update_dir/plan
+reconcile_report=$update_dir/report
+export DOTFILES_UPDATE_FAILURES_FILE=$update_dir/failures
+node_ready=0
 if [[ -x $plan_engine ]]; then
   if run_step "resolve installation plan" \
     "$plan_engine" prepare --mode defaults --os "$(source "$DOTFILES_ROOT/lib/platform.sh" && dotfiles_os)" --output "$resolved_plan"; then
-    if (( brew_refresh_attempted )); then
-      DOTFILES_UPD_RECONCILING=1 DOTFILES_UPD_RUSTUP="${commands[rustup]:-}" \
-        DOTFILES_UPD_OWNS_BREW_REFRESH=1 HOMEBREW_NO_AUTO_UPDATE=1 \
-        run_step "selected reconciliation" "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
-    else
-      DOTFILES_UPD_RECONCILING=1 DOTFILES_UPD_RUSTUP="${commands[rustup]:-}" \
-        run_step "selected reconciliation" "$plan_engine" apply --operation reconcile --plan "$resolved_plan"
+    # Another application can fail after the plan has already installed Node.
+    if run_step "selected reconciliation" reconcile_selected ||
+       grep -Fxq $'result\tlanguages.node\tsucceeded' "$reconcile_report"; then
+      run_versioned node node_versions activate_node && node_ready=1
     fi
   fi
 else
@@ -394,9 +422,13 @@ fi
 # Only the managed global installation owns self-updates, not a project's vp.
 [[ -x $HOME/.vite-plus/bin/vp ]] && run_versioned vite-plus vite_plus_versions update_vite_plus
 
-(( $+commands[npm] )) && run_versioned "npm global packages" npm_versions npm_update_outdated
-(( $+commands[pnpm] )) && run_reported "pnpm global packages" update_pnpm_globals
-(( $+commands[pi] )) && run_versioned pi pi_versions pi update --all
+if (( node_ready )); then
+  (( $+commands[npm] )) && run_versioned "npm global packages" npm_versions npm_update_outdated
+  (( $+commands[pnpm] )) && run_reported "pnpm global packages" update_pnpm_globals
+  (( $+commands[pi] )) && run_versioned pi pi_versions pi update --all
+else
+  print -u2 'Skipped npm, pnpm, Pi and global skills because managed Node is unavailable.'
+fi
 (( $+commands[tldr] )) && run_step "tldr cache" tldr -u
 
 nvim_helpers=$DOTFILES_ROOT/lib/nvim-sync.sh
@@ -412,7 +444,7 @@ fi
 
 skills_updater=$DOTFILES_ROOT/tools/update-ai-skills
 if [[ -x $skills_updater ]]; then
-  (( $+commands[npx] )) && run_versioned "global skills" skill_versions "$skills_updater"
+  (( node_ready && $+commands[npx] )) && run_versioned "global skills" skill_versions "$skills_updater"
 else
   record_missing "global skills" "$skills_updater"
 fi

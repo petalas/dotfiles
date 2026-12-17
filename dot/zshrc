@@ -241,7 +241,14 @@ fi
 upd() {
   local updater="${DOTFILES_DIR:-$HOME/git/dotfiles}/update-dotfiles"
   [[ -x "$updater" ]] || { print -u2 "missing or not executable: $updater"; return 1; }
-  "$updater"
+  "$updater" || return $?
+
+  # The updater can change nvm's default, but only this shell can switch PATH.
+  source "$NVM_DIR/nvm.sh" --no-use || return 1
+  if ! nvm use --silent default || [[ ${commands[node]:-} != "$NVM_BIN/node" ]]; then
+    print -u2 "Could not activate nvm's default Node in this shell."
+    return 1
+  fi
 }
 
 # Kill listeners on one numeric TCP/UDP port.

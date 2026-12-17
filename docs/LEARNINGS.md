@@ -19,7 +19,7 @@ Gotchas and insights discovered while maintaining these dotfiles.
 
 - macOS provides Zsh at `/bin/zsh`, while Linux distributions may use `/usr/bin/zsh`. Tests must resolve it with `command -v zsh` rather than hard-coding either path.
 - Mocking `dotfiles_os` controls installation-plan resolution but does not change Zsh's `OSTYPE`. `update-dotfiles` chooses its system-package upgrade branch from the real host, so assertions for `linux_packages_upgrade` must remain conditional on a Linux test host.
-- A restricted updater test `PATH` still needs `/usr/bin` on macOS for system commands such as `mktemp`.
+- A restricted updater test `PATH` still needs `/usr/bin` on macOS for system commands such as `mktemp`. Stub `npm` and `tldr` ahead of it to prevent live global updates and cache downloads on Linux. The fake `lib/packages.sh` needs both `linux_packages_versions` and `linux_packages_upgrade`: a missing snapshot function fails the step before the upgrade runs.
 
 ---
 
@@ -121,6 +121,7 @@ Gotchas and insights discovered while maintaining these dotfiles.
 - Debian's `nodejs`/`npm` and `cargo`/`rustc` packages can satisfy a command-presence probe while being too old for the current npm and Cargo applications. This caused global npm permission failures under `/usr/local`, Pi's Node version rejection, and Cargo packages rejecting the system compiler.
 - Node is owned by the pinned nvm installer and tracks nvm's `lts/*` alias for the latest LTS release. The installer sets `nvm alias default 'lts/*'` so new shells follow LTS too. Rust is owned by rustup and tracks the stable channel. Keep the native package rows out of every platform catalog so one application has one toolchain owner.
 - Sourcing `nvm.sh` normally runs automatic version selection. If the inherited `PATH` contains a Node binary whose reported version does not match its nvm directory, that selection returns 3 and aborts the installer before it can repair Node. Load nvm with `--no-use`; the following managed operation explicitly installs and selects the quoted `'lts/*'` alias.
+- `lib/install-plan` changes `PATH` only in its Bash process. After reconciliation, `update-dotfiles` must select the new nvm default before it runs npm or Pi. If a different application failed, the plan's `--report` still records whether `languages.node` succeeded. The `upd` function must also select the default in the calling Zsh. Sourcing `nvm.sh` alone preserves a version already on `PATH`.
 - User-scoped installers must activate their bin directories in the current catalog process, not only modify a future login shell. The dependent npm/Cargo actions run immediately afterward. Keep nvm loading in `dot/zshrc`, Cargo's bin directory in `PATH`, and the Bun installer's same-run PATH refresh covered by `tests/test-managed-toolchains.sh`.
 - JVM toolchains are likewise owned by SDKMAN rather than native packages: Java, Gradle, Kotlin, and Maven install their latest stable candidate and activate it in the current catalog process. Keep SDKMAN loading in `dot/zshrc`, expose the shared bootstrap and candidate install as progress operations, and remove only the selected candidate tree—not shared SDKMAN state. Keep those boundaries covered by `tests/test-managed-toolchains.sh` and `tests/test-install-catalog.sh`.
 - SDKMAN does not move a candidate directory to the front when that exact directory already exists later in an inherited `PATH`. A fresh shell can therefore keep `/usr/bin/java` or Homebrew Gradle active even though SDKMAN reports a current version. Remove inherited SDKMAN candidate directories before sourcing its shell loader, and explicitly promote a candidate after installation in the current catalog process.
@@ -143,6 +144,7 @@ Gotchas and insights discovered while maintaining these dotfiles.
 ## Release helper hashes must disable Go VCS stamping
 
 - `-trimpath` and an empty build ID are not enough for reproducible Go binaries when building inside a Git checkout. Go also embeds VCS revision and dirty-state metadata by default, so an artifact built before commit has a different SHA-256 after the same source is committed.
+- Use the Go toolchain pinned in `.github/workflows/release-tui.yml` for `tests/test-tui-release-manifest.sh`. Go 1.24.2 from `go.mod` built the TUI but failed the Linux amd64 checksum on an unchanged checkout. The release toolchain, Go 1.26.6, matched all targets.
 - Build release helpers and verify `catalog/tui-releases.tsv` with `go build -buildvcs=false -trimpath -ldflags='-s -w -buildid='`. The release-manifest test intentionally rebuilds every target after commit so this cannot silently recur.
 
 ## A terminal TUI must treat height and stage context as part of its interface

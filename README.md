@@ -83,6 +83,8 @@ It fast-forwards this repository, relinks managed files from the new revision, r
 
 The update runs this checkout's scripts, catalog, and installers, so it stops before pulling when any of them has uncommitted or untracked changes, and names those files. Edits under `dot/` (linked configuration that apps may write back to), `docs/`, and Markdown files never block it; `git pull --ff-only` still refuses to overwrite one that an incoming commit changes.
 
+The installation plan uses nvm to install the latest Node.js LTS and sets `default` to `lts/*`. The updater activates that version before updating global Node tools. After a successful `upd`, your current Zsh session switches to it too. If you run `update-dotfiles` directly or have another terminal open, run `nvm use default` there and check `node -v`.
+
 Before the macOS Homebrew upgrades, `upd` samples one pending formula bottle from the Tsinghua, USTC, and SJTUG mirrors. It ranks successful partial downloads by throughput for that run. Set `HOMEBREW_BOTTLE_DOMAIN` to choose a source explicitly. Homebrew can fall back to GitHub when no mirror qualifies or a mirror lacks a file. Casks use the download URLs in their definitions.
 
 `upd` gives Homebrew one download queue for pending formulae and another for casks. The terminal shows how many packages are ready out of the total and identifies active transfers when their partial files can be matched. Unconfirmed or failed prefetches are reported separately. The updater then upgrades packages one at a time, and Homebrew resolves their installation dependencies. Individual upgrades retry failed prefetches. Set `HOMEBREW_DOWNLOAD_CONCURRENCY=1` in the environment to skip prefetching and have Homebrew download serially.
