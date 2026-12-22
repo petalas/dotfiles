@@ -31,6 +31,7 @@ tests=(
     tests/test-managed-toolchains.sh
     tests/test-macos-terminal-profile.sh
     tests/test-neovim-install.sh
+    tests/test-opencode-desktop-install.sh
     tests/test-nvim-github-auth.sh
     tests/test-nvim-sync.sh
     tests/test-pi-fast-mode.sh

@@ -121,6 +121,17 @@ done
 grep -Fxq $'action\tcad.bambu-studio\tbrew-cask\tbambu-studio\t' "$fixture/macos.plan"
 grep -Fxq $'action\tai.claude-code\tbrew-cask\tclaude-code@latest\t' "$fixture/macos.plan"
 grep -Fxq $'macos\tai.claude-code\tbrew-cask\tclaude-code@latest' "$repo_dir/catalog/removals.tsv"
+# The OpenCode desktop app is separate from the CLI on every platform.
+grep -Fxq $'action\tai.opencode-desktop\tbrew-cask\topencode-desktop\t' "$fixture/macos.plan"
+grep -Fxq $'action\tai.opencode-desktop\tpacman-package\topencode-desktop\t' "$fixture/arch.plan"
+for os in ubuntu debian; do
+    grep -Fxq $'action\tai.opencode-desktop\tinstaller\topencode_desktop\t' "$fixture/$os.plan"
+    grep -Fxq "$os"$'\tai.opencode-desktop\tapt-package\topencode' "$repo_dir/catalog/removals.tsv"
+done
+for os in macos ubuntu debian arch; do
+    grep -Fxq $'app\tai.opencode\ton\toptional\tai\tOpenCode' "$fixture/$os.plan"
+    grep -Fxq $'app\tai.opencode-desktop\ton\toptional\tai\tOpenCode (desktop app)' "$fixture/$os.plan"
+done
 grep -Fxq $'action\tmobile.maestro\tbrew-formula\tmobile-dev-inc/tap/maestro\ttrusted=true' "$fixture/macos.plan"
 grep -Fxq $'dependency\tmobile.maestro\tmobile.java17' "$fixture/macos.plan"
 grep -Fxq $'action\tfoundation.locale\tapt-package\tlocales\t' "$fixture/debian.plan"

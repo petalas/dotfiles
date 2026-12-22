@@ -61,6 +61,7 @@ Only wanted/not-wanted defaults are saved in `${XDG_STATE_HOME:-~/.local/state}/
 ./install vite_plus    # install the global Vite+ CLI (vp)
 ./install tla2tools    # install the pinned TLA+ tools jar (TLC, SANY)
 ./install openpyxl     # make openpyxl importable by python3 -I (macOS)
+./install opencode_desktop  # install/upgrade the OpenCode desktop app
 ./install yazi         # install/upgrade a compatible yazi + ya pair
 ./install docker       # install Docker (Linux)
 ./install locale       # repair/reconfigure UTF-8 locale manually
@@ -116,6 +117,8 @@ Vite+ installs its global `vp` CLI under `~/.vite-plus` using the [official inst
 The TLA+ tools install a checksum-pinned `tla2tools.jar` (TLC and SANY) under `~/.local/share/tla2tools` and a `tla2tools` wrapper in `~/.local/bin` that runs it with the SDKMAN-managed Java, for example `tla2tools tlc2.TLC Spec.tla`. The managed Zsh config exports `TLA2TOOLS` when the jar exists, which the `statechart` agent skill reads instead of installing TLC through mise. A rerun replaces any jar whose checksum no longer matches the pin.
 
 openpyxl is installed so `python3 -I` can import it, because isolated mode ignores the user site directory. Linux uses the distribution package (`python3-openpyxl` or `python-openpyxl`). macOS has no Homebrew formula, so `install_openpyxl` runs `python3 -m pip install --break-system-packages` into the site-packages of the `python3` on `PATH`. It skips while the isolated import works and reinstalls after a Python minor upgrade empties site-packages. On macOS, removal is a force removal: the `installer` row in `catalog/removals.tsv` calls `remove_openpyxl`, which runs `python3 -m pip uninstall --yes --break-system-packages`. pip leaves the `et-xmlfile` dependency installed.
+
+The OpenCode desktop app (`ai.opencode-desktop`) is selected separately from the OpenCode CLI (`ai.opencode`). macOS uses the `opencode-desktop` cask and Arch the `opencode-desktop` package. Debian and Ubuntu install the release `.deb` after checking it against the release's `SHA256SUMS`, and `upd` installs newer releases while the app is selected. The `.deb` puts the app at `/usr/bin/opencode`, the same command name as the CLI. The managed Zsh config puts `~/.opencode/bin` first, so `opencode` runs the CLI when both are installed and opens the app when only the app is.
 
 ### Pi and SeaShells
 

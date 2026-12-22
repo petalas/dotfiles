@@ -592,6 +592,8 @@ installer_probe_command() {
         java) echo java ;; gradle) echo gradle ;; kotlin) echo kotlin ;; maven) echo mvn ;;
         claude_code) echo claude ;; herdr) echo herdr ;;
         opencode) echo "$HOME/.opencode/bin/opencode" ;;
+        # The desktop deb installs its GUI under the CLI's command name.
+        opencode_desktop) echo /usr/bin/opencode ;;
         lazydocker) echo lazydocker ;; yazi) echo yazi ;; locale) echo locale ;;
         vite_plus) echo "$HOME/.vite-plus/bin/vp" ;;
         tla2tools) echo "$HOME/.local/bin/tla2tools" ;;
@@ -616,6 +618,7 @@ installer_receipt_package() {
         debian:code|ubuntu:code) printf 'code\n' ;;
         debian:discord|ubuntu:discord) printf 'discord\n' ;;
         debian:obsidian|ubuntu:obsidian) printf 'obsidian\n' ;;
+        debian:opencode_desktop|ubuntu:opencode_desktop) printf 'opencode\n' ;;
         *) return 1 ;;
     esac
 }

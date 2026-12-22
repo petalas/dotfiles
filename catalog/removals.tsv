@@ -85,6 +85,7 @@ macos	ai.claude-code	brew-cask	claude-code@latest
 macos	ai.claude-desktop	brew-cask	claude
 macos	ai.lm-studio	brew-cask	lm-studio
 macos	ai.opencode	brew-formula	anomalyco/tap/opencode-v2	trusted=true
+macos	ai.opencode-desktop	brew-cask	opencode-desktop
 macos	mobile.applesimutils	brew-formula	wix-incubator/brew/applesimutils	trusted=true
 macos	mobile.bundletool	brew-formula	bundletool
 macos	mobile.cocoapods	brew-formula	cocoapods
@@ -262,6 +263,7 @@ arch	media.info	pacman-package	mediainfo
 arch	editors.neovim	pacman-package	neovim
 arch	cli.nmap	pacman-package	nmap
 arch	productivity.obsidian	pacman-package	obsidian
+arch	ai.opencode-desktop	pacman-package	opencode-desktop
 arch	cli.sevenzip	pacman-package	p7zip
 arch	productivity.pass	pacman-package	pass
 arch	cli.procs	pacman-package	perf
@@ -310,6 +312,7 @@ ubuntu	ai.claude-code	path	~/.local/bin/claude
 ubuntu	ai.claude-code	payload-tree	~/.local/share/claude
 ubuntu	ai.herdr	path	~/.local/bin/herdr
 ubuntu	ai.opencode	path	~/.opencode/bin/opencode
+ubuntu	ai.opencode-desktop	apt-package	opencode
 ubuntu	containers.lazydocker	path	~/.local/bin/lazydocker
 ubuntu	cli.yazi	path	~/.local/bin/ya
 ubuntu	cli.yazi	path	~/.local/bin/yazi
@@ -339,6 +342,7 @@ debian	ai.claude-code	path	~/.local/bin/claude
 debian	ai.claude-code	payload-tree	~/.local/share/claude
 debian	ai.herdr	path	~/.local/bin/herdr
 debian	ai.opencode	path	~/.opencode/bin/opencode
+debian	ai.opencode-desktop	apt-package	opencode
 debian	containers.lazydocker	path	~/.local/bin/lazydocker
 debian	cli.yazi	path	~/.local/bin/ya
 debian	cli.yazi	path	~/.local/bin/yazi
@@ -395,6 +399,7 @@ macos	ai.claude-desktop	retain	~/Library/Application Support/Claude	user-data
 macos	ai.herdr	retain	~/.config/herdr	user-data
 macos	ai.opencode	retain	~/.config/opencode	user-data
 macos	ai.opencode	retain	~/.local/share/opencode	user-data
+macos	ai.opencode-desktop	retain	~/Library/Application Support/rune-opencode.stable	user-data
 macos	containers.lazydocker	retain	~/.config/lazydocker	user-data
 macos	cli.yazi	retain	~/.config/yazi	user-data
 macos	cli.yazi	retain	~/.local/share/yazi	user-data
@@ -420,6 +425,8 @@ ubuntu	ai.claude-code	retain	~/.claude.json	user-data
 ubuntu	ai.herdr	retain	~/.config/herdr	user-data
 ubuntu	ai.opencode	retain	~/.config/opencode	user-data
 ubuntu	ai.opencode	retain	~/.local/share/opencode	user-data
+ubuntu	ai.opencode-desktop	retain	~/.config/rune-opencode.stable	user-data
+ubuntu	ai.opencode-desktop	retain	~/.local/share/rune-opencode.stable	user-data
 ubuntu	containers.lazydocker	retain	~/.config/lazydocker	user-data
 ubuntu	cli.yazi	retain	~/.config/yazi	user-data
 ubuntu	cli.yazi	retain	~/.local/share/yazi	user-data
@@ -450,6 +457,8 @@ debian	ai.claude-code	retain	~/.claude.json	user-data
 debian	ai.herdr	retain	~/.config/herdr	user-data
 debian	ai.opencode	retain	~/.config/opencode	user-data
 debian	ai.opencode	retain	~/.local/share/opencode	user-data
+debian	ai.opencode-desktop	retain	~/.config/rune-opencode.stable	user-data
+debian	ai.opencode-desktop	retain	~/.local/share/rune-opencode.stable	user-data
 debian	containers.lazydocker	retain	~/.config/lazydocker	user-data
 debian	cli.yazi	retain	~/.config/yazi	user-data
 debian	cli.yazi	retain	~/.local/share/yazi	user-data
@@ -481,6 +490,8 @@ arch	ai.claude-code	retain	~/.claude.json	user-data
 arch	ai.herdr	retain	~/.config/herdr	user-data
 arch	ai.opencode	retain	~/.config/opencode	user-data
 arch	ai.opencode	retain	~/.local/share/opencode	user-data
+arch	ai.opencode-desktop	retain	~/.config/rune-opencode.stable	user-data
+arch	ai.opencode-desktop	retain	~/.local/share/rune-opencode.stable	user-data
 arch	containers.lazydocker	retain	~/.config/lazydocker	user-data
 arch	cli.yazi	retain	~/.config/yazi	user-data
 arch	cli.yazi	retain	~/.local/share/yazi	user-data

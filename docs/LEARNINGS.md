@@ -81,6 +81,14 @@ Gotchas and insights discovered while maintaining these dotfiles.
 
 ---
 
+## The OpenCode desktop deb uses the CLI's names
+
+- The release asset is `opencode-desktop-linux-<arch>.deb`, but the Debian package is named `opencode` and installs the GUI at `/usr/bin/opencode` (checked in 2.6.7). The CLI from `opencode.ai/v2/install` is `~/.opencode/bin/opencode`. A bare `command -v opencode` therefore cannot tell them apart: probe each absolute path, and ask dpkg for the desktop version.
+- Arch names them separately: `opencode-desktop` installs `/usr/bin/opencode-desktop` and depends on the `opencode` CLI package, so selecting the app there also installs a second CLI at `/usr/bin/opencode`. `~/.opencode/bin` still comes first in the managed Zsh `PATH`.
+- The stable desktop app keeps its profile in `rune-opencode.stable`, not in the CLI's `~/.config/opencode` or `~/.local/share/opencode`.
+
+---
+
 ## Homebrew package name collisions
 
 - `maestro` on Homebrew splits into two completely unrelated projects:

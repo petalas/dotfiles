@@ -56,6 +56,7 @@ foundation.build	pacman	payload	pacman-package	libxml2
 media.info	pacman	payload	pacman-package	mediainfo
 cli.nmap	pacman	payload	pacman-package	nmap
 productivity.obsidian	pacman	payload	pacman-package	obsidian
+ai.opencode-desktop	pacman	payload	pacman-package	opencode-desktop
 foundation.bootstrap	pacman	payload	pacman-package	openssh
 cli.sevenzip	pacman	payload	pacman-package	p7zip
 productivity.pass	pacman	payload	pacman-package	pass

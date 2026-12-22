@@ -141,9 +141,11 @@ linux_packages_install_available() {
     ((${#available_packages[@]} == 0)) || linux_packages_install "${available_packages[@]}"
 }
 
+# Optional third argument names a SHA-256 manifest that must list the deb.
 linux_install_deb_url() {
     local url="$1"
     local package_name="${2:-package}"
+    local manifest_url="${3:-}"
     local work_dir package_file
     local install_result=0
 
@@ -154,6 +156,11 @@ linux_install_deb_url() {
     work_dir=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-deb.XXXXXX")
     package_file="$work_dir/$package_name.deb"
     if ! download_file "$url" "$package_file"; then
+        rm -rf "$work_dir"
+        return 1
+    fi
+    if [[ -n "$manifest_url" ]] &&
+        ! verify_sha256_manifest "$package_file" "$manifest_url" "${url##*/}"; then
         rm -rf "$work_dir"
         return 1
     fi
