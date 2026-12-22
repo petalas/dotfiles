@@ -66,7 +66,7 @@ if grep -Fq 'Evidence:' "$fixture/compact" || grep -Fq 'package present; launche
 fi
 grep -Fq 'Git (2.43.0 -> 2.45.1) · present' "$fixture/compact"
 grep -Fq 'Neovim (0.11.0) · partial -> present' "$fixture/compact"
-if grep -F 'Git (2.43.0 -> 2.45.1) · present' "$fixture/compact" | grep -Fq -- 'present ->'; then
+if grep -Fq -- 'present ->' < <(grep -F 'Git (2.43.0 -> 2.45.1) · present' "$fixture/compact"); then
     echo 'Compact mode must omit transitions when current and desired states match' >&2
     exit 1
 fi

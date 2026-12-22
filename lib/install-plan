@@ -739,7 +739,7 @@ prepare_npm_update_inventory() {
     [[ "$ttl" =~ ^[0-9]+$ ]] || ttl=360
     cache_dir=$state_home/dotfiles/update-cache
     cache_file=$cache_dir/npm.tsv
-    if [[ -f "$cache_file" ]] && find "$cache_file" -mmin "-$ttl" -print 2>/dev/null | grep -q .; then
+    if [[ -f "$cache_file" ]] && grep -q . < <(find "$cache_file" -mmin "-$ttl" -print 2>/dev/null); then
         cp "$cache_file" "$output"
         return 0
     fi
@@ -1053,7 +1053,7 @@ homebrew_registration_exists() {
     [[ "$kind" != brew-cask ]] || { flag=--cask; identity_key=full_token; }
     if [[ "$value" == */* ]]; then
         info=$(HOMEBREW_NO_AUTO_UPDATE=1 brew info --json=v2 "$value" 2>/dev/null) || return 1
-        printf '%s\n' "$info" | grep -Fq "\"$identity_key\": \"$value\"" || return 1
+        grep -Fq "\"$identity_key\": \"$value\"" <<<"$info" || return 1
         short_name=${value##*/}
         HOMEBREW_NO_AUTO_UPDATE=1 brew list "$flag" "$short_name" >/dev/null 2>&1
     else
@@ -1070,7 +1070,7 @@ inspect_real_action() {
                 if inventory_lookup "$version_inventory_dir/apt-installed" "$value" >/dev/null 2>&1; then
                     printf 'present\tmanaged\t%s is registered by dpkg\n' "$value"
                 else printf 'absent\tunverified\t%s is not registered by dpkg\n' "$value"; fi
-            elif dpkg-query -W -f='${db:Status-Abbrev}' "$value" 2>/dev/null | grep -q '^ii '; then
+            elif grep -q '^ii ' < <(dpkg-query -W -f='${db:Status-Abbrev}' "$value" 2>/dev/null); then
                 printf 'present\tmanaged\t%s is registered by dpkg\n' "$value"
             else printf 'absent\tunverified\t%s is not registered by dpkg\n' "$value"; fi ;;
         pacman-package)
@@ -1102,7 +1102,7 @@ inspect_real_action() {
                 if inventory_lookup "$version_inventory_dir/cargo-installed" "$value" >/dev/null 2>&1; then
                     printf 'present\tmanaged\t%s is registered by Cargo\n' "$value"
                 else printf 'absent\tunverified\t%s is not registered by Cargo\n' "$value"; fi
-            elif command -v cargo >/dev/null 2>&1 && cargo install --list 2>/dev/null | grep -Eq "^${value//./\\.} v[^:]+:$"; then
+            elif command -v cargo >/dev/null 2>&1 && grep -Eq "^${value//./\\.} v[^:]+:$" < <(cargo install --list 2>/dev/null); then
                 printf 'present\tmanaged\t%s is registered by Cargo\n' "$value"
             else printf 'absent\tunverified\t%s is not registered by Cargo\n' "$value"; fi ;;
         ai-skill)
